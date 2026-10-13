@@ -9,7 +9,7 @@ This file is the persistent engineering memory for Offgluten. Read it before eve
 
 Offgluten is a Russian-first AI assistant for people dealing with celiac disease, gluten intolerance, gluten-free nutrition, diagnostics, hidden gluten, product safety, and practical daily decisions.
 
-The current product direction is a dedicated authenticated application. Tilda remains a marketing/content surface and is not the product backend.
+The current product direction is a unified custom Next.js website and authenticated application. Tilda is no longer part of the target architecture.
 
 ## Canonical architecture
 
@@ -19,12 +19,20 @@ The current product direction is a dedicated authenticated application. Tilda re
 - AI orchestration: n8n.
 - Application code source of truth: GitHub repository `gerhog/offgluten-ai-app`, branch `main`.
 - Flowise is not part of the architecture.
+- Tilda is not part of the target architecture.
 
 Responsibility boundary:
 
 - App: identity, access control, trial usage, billing state, durable memory write-back, attachment ownership/lifecycle, chat UI.
 - n8n: routing, retrieval, retrieval-quality checks, model selection, prompt assembly, extraction, answer formatting.
 - Retrieval Supabase: knowledge records, embeddings, metadata filters, similarity RPC.
+
+Target web structure:
+
+- Public marketing, educational, knowledge-base, product, and future directory pages live in the same Next.js codebase.
+- Authenticated assistant routes remain protected (`/chat`, `/app`, account and billing surfaces).
+- Reuse the existing chat UI, Supabase Auth, API routes, durable memory, and attachment pipeline directly; do not embed the app through an iframe.
+- Domain routing may use one primary domain with protected routes or a dedicated app subdomain, but both must share the same application contracts and source repository.
 
 See `docs/adr/` for accepted architectural decisions.
 
@@ -113,6 +121,7 @@ Priority order:
 8. Decide and implement the PDF/document path.
 9. Add conversation history.
 10. Build product scanning as a separate flow.
+11. Design and implement the public Offgluten website in the existing Next.js codebase, replacing the former Tilda plan.
 
 ## Known bugs and risks
 

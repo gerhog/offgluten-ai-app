@@ -9,3 +9,4 @@ Current records:
 - `0001-app-first-architecture.md`
 - `0002-separate-retrieval-project.md`
 - `0003-n8n-orchestration-boundary.md`
+- `0004-unified-nextjs-site-no-tilda.md`
