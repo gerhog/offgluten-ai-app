@@ -1,0 +1,178 @@
+# Offgluten project memory
+
+Last updated: 2026-10-13
+Status: canonical current-state index
+
+This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
+
+## Product
+
+Offgluten is a Russian-first AI assistant for people dealing with celiac disease, gluten intolerance, gluten-free nutrition, diagnostics, hidden gluten, product safety, and practical daily decisions.
+
+The current product direction is a dedicated authenticated application. Tilda remains a marketing/content surface and is not the product backend.
+
+## Canonical architecture
+
+- Frontend/backend: Next.js 15 App Router, React 19, TypeScript, Vercel.
+- Application backend: Supabase for Auth, profiles, entitlements, durable memory, and private attachments.
+- Retrieval backend: separate Supabase/Postgres project with pgvector.
+- AI orchestration: n8n.
+- Application code source of truth: GitHub repository `gerhog/offgluten-ai-app`, branch `main`.
+- Flowise is not part of the architecture.
+
+Responsibility boundary:
+
+- App: identity, access control, trial usage, billing state, durable memory write-back, attachment ownership/lifecycle, chat UI.
+- n8n: routing, retrieval, retrieval-quality checks, model selection, prompt assembly, extraction, answer formatting.
+- Retrieval Supabase: knowledge records, embeddings, metadata filters, similarity RPC.
+
+See `docs/adr/` for accepted architectural decisions.
+
+## Verified repository state
+
+Verified: 2026-10-13
+
+- Local path: `offgluten-ai-app/`
+- Branch: `main`
+- HEAD: `1c350dfe77b03e01d3735a9a9e30ba33ef14968e`
+- Local state at import: clean and aligned with `origin/main`.
+- Latest commit: Safari/Enter handling for attachment-only messages.
+
+## Verified live systems
+
+Verified read-only on 2026-10-13. Live state must be rechecked before production changes.
+
+### GitHub
+
+- Repository: `gerhog/offgluten-ai-app`.
+- Default branch: `main`.
+- Repository visibility: public.
+- Authenticated account has read and push access.
+
+### Vercel
+
+- Project: `offgluten-ai-app`.
+- Project ID: `prj_ifgF7e8S0FVJCdU3piAbPt4MZJwP`.
+- Plan: Hobby.
+- Production deployment: READY / PROMOTED.
+- Production commit: `1c350dfe77b03e01d3735a9a9e30ba33ef14968e`.
+- Runtime baseline: Node.js 24.x.
+- Expected environment-variable names are present; values are not documented here.
+
+### Application Supabase
+
+- Project ref: `gejsjbigwfzdpoephuix`.
+- Verified tables: `profiles`, `user_memory`, `attachments`.
+- Private Storage exists.
+- RLS is enabled on the verified application tables and Storage.
+- Production rows and uploaded files were not inspected during migration.
+
+### Retrieval Supabase
+
+- Project ref: `cezbjtpybmqlgksynwrs`.
+- Project name: `Retrieval-test`.
+- Region: `eu-west-1`.
+- PostgreSQL: 17.
+- Status at verification: ACTIVE_HEALTHY.
+- Public tables include `documents`, `knowledge_chunks`, `knowledge_documents`.
+- `documents` row count: 171.
+- pgvector is enabled.
+- RPC `match_documents_v2` exists.
+- Accepted embedding baseline: `text-embedding-3-small`, 1536 dimensions.
+
+### n8n
+
+- Base URL: `https://n8n.offgluten.ru`.
+- Main workflow: `h724YslVLnv7QFNfQtVCT`, name `Main workflow`, active, 38 nodes.
+- Durable-memory workflow: `GfCl6woJZWTwjFr8`, live name `Offgluten Memory Update (draft)`, active, 9 nodes.
+- The main workflow includes attachment routing, medical extraction, classification, retrieval-quality assessment, model-tier selection, and legacy access-policy nodes.
+- Live workflow state supersedes the sanitized April snapshots in the migration archive.
+
+## Confirmed implemented
+
+- Authentication and protected application routes.
+- Entitlement states: `trial`, `paid`, `beta`, `blocked`.
+- Three-message registered-user trial and server-side access gate.
+- Chat UI with responsive layout and Markdown rendering.
+- Durable memory table, read/write helpers, bookkeeping, internal update endpoint, and active n8n update workflow.
+- Separate pgvector RAG project with 171 accepted baseline records.
+- Private attachment Storage, attachment records, RLS, pending/confirmed lifecycle, cleanup path, upload validation, ownership checks, signed URLs, and image attachment UI.
+- Attachment-aware n8n processing and GPT-4o image extraction path.
+
+## Known unfinished work
+
+Priority order:
+
+1. Finish attachment QA on 3-5 representative medical documents.
+2. Test unreadable and blurred images; ensure honest low-confidence failure.
+3. Remove obsolete attachment backward-compatibility branches only after QA.
+4. Complete `trial -> exhausted -> upgrade -> paid/beta`.
+5. Finish `/upgrade` as the real upgrade/paywall contour.
+6. Add paid soft limits and token/cost budget protection.
+7. Select and integrate billing.
+8. Decide and implement the PDF/document path.
+9. Add conversation history.
+10. Build product scanning as a separate flow.
+
+## Known bugs and risks
+
+- Short valid prompts such as `Льготы в России` and `Сопутствующие болезни` may be rejected by strict query classification.
+- Email confirmation may still show a stale/invalid-link message after successful confirmation.
+- `/forgot-password` may still be placeholder-level and needs live verification.
+- Long-running chat requests have historically produced temporary errors; latency/reliability needs monitoring.
+- PDF handling is placeholder-only.
+- Main n8n workflow still contains legacy access-policy nodes and is a hybrid contour.
+- Retrieval domain/region filtering is not confirmed end-to-end.
+- Visible citation/Markdown cleanup may still need refinement.
+- Uploaded medical documents must never be silently promoted into durable user memory.
+
+## Medical safety invariants
+
+- Do not diagnose.
+- Prefer retrieval-grounded medical answers.
+- Do not invent claims, laboratory values, or document content.
+- State uncertainty and unreadability explicitly.
+- Use a higher-trust model path for sensitive medical interpretation.
+- If safe handling is unavailable, return a cautious limitation instead of silently falling back to a weaker path.
+
+## Durable memory contract
+
+- Durable memory is for `paid` and `beta` users.
+- Default injected shape: compact `summary` plus structured `facts`.
+- Do not use full chat history as the primary prompt-memory strategy.
+- Allowed fact keys: `diagnosed_with`, `avoids`, `includes`, `prefers`, `diet_type`.
+- Allowed categories: `medical`, `dietary`, `preference`.
+- `includes` means a consistent dietary habit, not proof of medical tolerance or safety.
+
+## Secrets and access
+
+Temporary migration credentials are stored outside the repository under the workspace `.secrets/` directory, excluded by the workspace `.gitignore`, with file mode `600`.
+
+Never copy secret values into this file, Git, logs, prompts, ADRs, or migration archives. Rotate all migration credentials before production handoff.
+
+## Historical material
+
+The OpenClaw migration archive is stored outside the repository at:
+
+`../project-archive/openclaw-migration-2026-10-13/`
+
+It contains memory notes, historical workflow snapshots, RAG source material, migrations, and handoff documents. Use it for provenance and history, not as proof of current live state.
+
+## Memory update protocol
+
+After any meaningful task, update this file when one or more of these changed:
+
+- implementation moved between planned, in progress, and complete;
+- a production fact was verified;
+- architecture or product priority changed;
+- a bug, risk, dependency, or deferred item was discovered or resolved;
+- a new external system, project identifier, or contract became canonical.
+
+For an architectural decision, also add or supersede an ADR under `docs/adr/`.
+
+Every update must distinguish:
+
+- verified in repository;
+- verified live;
+- planned;
+- historical or unverified.
