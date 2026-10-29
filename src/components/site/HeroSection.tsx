@@ -2,9 +2,10 @@ import Link from "next/link";
 import { siteTheme } from "./theme";
 import { WheatMark } from "./WheatMark";
 import { AssistantPeekCard } from "./AssistantPeekCard";
+import { ProductScenario } from "./ProductScenario";
 
 type Props = {
-  variant: "a" | "b";
+  variant: "a" | "b" | "c";
 };
 
 // Shared copy for both variants — only the right-side visual differs.
@@ -88,21 +89,27 @@ export function HeroSection({ variant }: Props) {
           justifyContent: "center",
         }}
       >
-        <div
-          style={{
-            width: 460,
-            height: 460,
-            borderRadius: "50%",
-            background: `radial-gradient(circle at 32% 28%, ${siteTheme.accentBlue} 0%, ${siteTheme.accentLavender} 55%, ${siteTheme.bgAlt} 100%)`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <WheatMark size={340} />
-        </div>
+        {variant === "c" ? (
+          <ProductScenario />
+        ) : (
+          <>
+            <div
+              style={{
+                width: 460,
+                height: 460,
+                borderRadius: "50%",
+                background: `radial-gradient(circle at 32% 28%, ${siteTheme.accentBlue} 0%, ${siteTheme.accentLavender} 55%, ${siteTheme.bgAlt} 100%)`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <WheatMark size={340} />
+            </div>
 
-        {variant === "b" && <AssistantPeekCard />}
+            {variant === "b" && <AssistantPeekCard />}
+          </>
+        )}
       </div>
     </section>
   );

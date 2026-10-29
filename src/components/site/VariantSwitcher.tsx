@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { siteTheme } from "./theme";
 
-export function VariantSwitcher({ active }: { active: "a" | "b" }) {
-  const tab = (key: "a" | "b", label: string) => {
+export function VariantSwitcher({ active }: { active: "a" | "b" | "c" }) {
+  const tab = (key: "a" | "b" | "c", label: string) => {
     const isActive = active === key;
     return (
       <Link
@@ -42,6 +42,7 @@ export function VariantSwitcher({ active }: { active: "a" | "b" }) {
       </span>
       {tab("a", "Вариант A — только символ")}
       {tab("b", "Вариант B — символ + ассистент")}
+      {tab("c", "Вариант C — продукт + вопрос")}
     </div>
   );
 }
