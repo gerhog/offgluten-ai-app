@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { siteTheme } from "./theme";
+
+// Compact header per composition reference: logo + nav + auth entry, lots of
+// breathing room, no heavy border. Nav items without a real destination yet
+// are rendered as plain text, not dead links.
+const NAV_ITEMS: Array<{ label: string; href?: string }> = [
+  { label: "Главная", href: "/preview/hero-a" },
+  { label: "Ассистент", href: "/chat" },
+  { label: "Продукты", href: "/preview/products-soon" },
+  { label: "База знаний" },
+  { label: "О проекте" },
+];
+
+export function SiteHeader() {
+  return (
+    <header
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "28px 64px",
+        maxWidth: 1360,
+        margin: "0 auto",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/LOGO.png" alt="Offgluten" style={{ height: 22 }} />
+
+      <nav style={{ display: "flex", alignItems: "center", gap: 36 }}>
+        {NAV_ITEMS.map((item) =>
+          item.href ? (
+            <Link
+              key={item.label}
+              href={item.href}
+              style={{ fontSize: 15, color: siteTheme.textDark, fontWeight: 500 }}
+            >
+              {item.label}
+            </Link>
+          ) : (
+            <span
+              key={item.label}
+              style={{ fontSize: 15, color: siteTheme.textMuted, fontWeight: 500 }}
+              title="Раздел ещё не реализован"
+            >
+              {item.label}
+            </span>
+          )
+        )}
+      </nav>
+
+      <Link
+        href="/login"
+        style={{
+          fontSize: 14.5,
+          fontWeight: 600,
+          color: siteTheme.textDark,
+          padding: "10px 22px",
+          borderRadius: 9,
+          border: `1.5px solid ${siteTheme.border}`,
+          background: siteTheme.white,
+        }}
+      >
+        Войти
+      </Link>
+    </header>
+  );
+}
