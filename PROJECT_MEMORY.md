@@ -122,6 +122,7 @@ Priority order:
 9. Add conversation history.
 10. Build product scanning as a separate flow.
 11. Design and implement the public Offgluten website in the existing Next.js codebase, replacing the former Tilda plan.
+    - In progress (2026-10-29, branch `feat/site-hero-preview`, not merged): two desktop-only hero compositions at `/preview/hero-a` and `/preview/hero-b`, isolated from production routes/components. Prototype only — not a shipped feature, not linked from `/`. Pending: product-owner choice between variants, final wheat-mark illustration (current one is an explicitly labeled temporary SVG), then the rest of the page structure (Главная/Ассистент/Продукты/База знаний/О проекте) and mobile adaptation.
 
 ## Known bugs and risks
 
