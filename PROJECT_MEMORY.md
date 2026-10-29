@@ -122,7 +122,9 @@ Priority order:
 9. Add conversation history.
 10. Build product scanning as a separate flow.
 11. Design and implement the public Offgluten website in the existing Next.js codebase, replacing the former Tilda plan.
-    - In progress (2026-10-29, branch `feat/site-hero-preview`, not merged): two desktop-only hero compositions at `/preview/hero-a` and `/preview/hero-b`, isolated from production routes/components. Prototype only — not a shipped feature, not linked from `/`. Pending: product-owner choice between variants, final wheat-mark illustration (current one is an explicitly labeled temporary SVG), then the rest of the page structure (Главная/Ассистент/Продукты/База знаний/О проекте) and mobile adaptation.
+    - In progress (2026-10-29, branch `feat/site-hero-preview`, not merged): three desktop-only hero compositions at `/preview/hero-a`, `/preview/hero-b`, `/preview/hero-c`, isolated from production routes/components. Prototypes only — not a shipped feature, not linked from `/`, no design approved yet.
+      - A/B: wheat-mark symbol concept (A alone, B with a small assistant-question card). Product owner decided (2026-10-29) this direction doesn't explain the product's value well enough and moved on — kept in the switcher for comparison, not pursuing further for now. Illustration generation for the wheat mark is paused.
+      - C (current direction, 2026-10-29): "product + question" concept — a CSS/SVG crispbread package mockup (fictional brand) with an overlapping ingredient-label fragment and a two-bubble assistant dialogue, captioned "Пример разбора". Illustrates what's known vs. missing, not a safety verdict. Still a composition draft, not approved.
 
 ## Known bugs and risks
 
