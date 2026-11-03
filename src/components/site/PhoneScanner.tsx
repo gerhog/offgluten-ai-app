@@ -102,7 +102,22 @@ export function PhoneScanner() {
           ))}
 
           <div style={{ width: 150, height: 150, position: "relative" }}>
-            <ProductPackage zoom={2.44} focusX={51} focusY={76} />
+            <ProductPackage />
+            {/* Patch over the illegible "Рис и немного соли" descriptor line only —
+                PNG stays unedited. Gradient approximates the package's own soft
+                shading at this spot (sampled from the source image) so it blends
+                in rather than reading as a flat rectangle. */}
+            <div
+              style={{
+                position: "absolute",
+                left: "30.3%",
+                top: "51.7%",
+                width: "30.3%",
+                height: "3.1%",
+                background:
+                  "linear-gradient(to right, #d3bb9c 0%, #ddc7ac 13%, #e1cdb3 24%, #e5d1b7 34%, #e4d1b8 45%, #e9d6be 55%, #e7d4ba 66%, #e9d7be 76%, #e8d4bc 87%, #e7d4bc 100%)",
+              }}
+            />
           </div>
         </div>
 
