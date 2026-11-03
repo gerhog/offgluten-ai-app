@@ -12,4 +12,13 @@ export const siteTheme = {
   accentBlue: "#cfe3f0",
   border: "#e8e1d2",
   white: "#ffffff",
+
+  // Pale tile backgrounds for the "С чем вам помочь?" cards — much softer
+  // than the accent tones above, which read as too strong for a full card fill.
+  tileCream: "#f8f3e8",
+  tileCreamBorder: "#eee7d8",
+  tileLavender: "#f1eef6",
+  tileLavenderBorder: "#e9e3ef",
+  tileBlue: "#edf3f5",
+  tileBlueBorder: "#e1eaed",
 };
