@@ -10,8 +10,11 @@ import { LearnCardVisual } from "./LearnCardVisual";
 // can't leak into other pages.
 export function HelpCardsSection() {
   return (
-    <section className="help-cards-root" style={{ maxWidth: 1360, margin: "0 auto", padding: "0 64px 96px" }}>
+    <section className="help-cards-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
       <style>{`
+        .help-cards-root {
+          padding: 0 64px 96px;
+        }
         .help-cards-root .help-visual {
           position: relative;
           height: 178px;
@@ -28,6 +31,7 @@ export function HelpCardsSection() {
         }
 
         @media (max-width: 700px) {
+          .help-cards-root { padding: 0 24px 56px; }
           .help-cards-root .help-article { display: grid !important; grid-template-columns: 130px 1fr !important; }
           .help-cards-root .help-visual { height: auto; min-height: 230px; padding: 10px; }
           .help-cards-root .help-copy { padding: 22px 16px !important; }
@@ -35,6 +39,7 @@ export function HelpCardsSection() {
         }
 
         @media (max-width: 420px) {
+          .help-cards-root { padding: 0 20px 48px; }
           .help-cards-root .help-article { grid-template-columns: 1fr !important; }
           .help-cards-root .help-visual { height: 165px; min-height: 0; }
         }
