@@ -102,7 +102,7 @@ export function PhoneScanner() {
           ))}
 
           <div style={{ width: 150, height: 150, position: "relative" }}>
-            <ProductPackage fit="cover" />
+            <ProductPackage zoom={2.44} focusX={51} focusY={76} />
           </div>
         </div>
 
