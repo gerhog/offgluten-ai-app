@@ -3,11 +3,13 @@ import { siteTheme } from "./theme";
 
 // Compact header per composition reference: logo + nav + auth entry, lots of
 // breathing room, no heavy border. Nav items without a real destination yet
-// are rendered as plain text, not dead links. Scanner and catalog nav
-// entries were removed (still unbuilt) — their preview stubs stay reachable
-// via the hero action buttons.
+// are rendered as plain text, not dead links. Scanner and catalog are
+// separate not-yet-built sections, each with its own clearly-marked preview
+// stub — not grouped under one generic "soon" page.
 const NAV_ITEMS: Array<{ label: string; href?: string }> = [
   { label: "Ассистент", href: "/chat" },
+  { label: "Сканер упаковки", href: "/preview/scanner-soon" },
+  { label: "Безглютеновые продукты", href: "/preview/products-soon" },
   { label: "База знаний" },
 ];
 
