@@ -13,7 +13,7 @@ export function ProductScenario() {
         style={{
           position: "relative",
           width: 480,
-          height: 440,
+          height: 480,
           margin: "0 auto",
         }}
       >
@@ -40,38 +40,39 @@ export function ProductScenario() {
         <div
           style={{
             position: "absolute",
-            right: 20,
-            top: 30,
-            width: 280,
-            height: 280,
+            right: 10,
+            top: 20,
+            width: 300,
+            height: 300,
             borderRadius: "50%",
             background: siteTheme.accentBlue,
-            opacity: 0.35,
+            opacity: 0.32,
             filter: "blur(2px)",
             zIndex: 0,
           }}
         />
 
-        {/* Package */}
+        {/* Package — brand/product name sits in the top ~55% of the image;
+            overlay cards below are positioned to stay clear of it. */}
         <div
           style={{
             position: "absolute",
             left: "50%",
-            top: 46,
-            transform: "translateX(-50%) rotate(-5deg)",
+            top: 26,
+            transform: "translateX(-50%) rotate(-4deg)",
             zIndex: 1,
           }}
         >
           <ProductPackage />
         </div>
 
-        {/* Label fragment — overlaps bottom-left of the package */}
-        <div style={{ position: "absolute", left: 4, bottom: 70, transform: "rotate(4deg)", zIndex: 2 }}>
+        {/* Label fragment — overlaps only the lower product-photo area */}
+        <div style={{ position: "absolute", left: 6, top: 300, transform: "rotate(4deg)", zIndex: 2 }}>
           <LabelFragment />
         </div>
 
-        {/* Dialogue card — overlaps top-right of the package */}
-        <div style={{ position: "absolute", right: -6, top: 8, transform: "rotate(-2deg)", zIndex: 2 }}>
+        {/* Dialogue card — overlaps only the lower-right product-photo area */}
+        <div style={{ position: "absolute", right: -8, top: 215, transform: "rotate(-2deg)", zIndex: 2 }}>
           <DialogueCard />
         </div>
       </div>
