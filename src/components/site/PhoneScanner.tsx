@@ -176,10 +176,7 @@ export function PhoneScanner() {
           })}
         </div>
 
-        <div style={{ fontSize: 9, color: "#8a8171", textAlign: "center", padding: "0 0 7px" }}>
-          Демонстрационный продукт
-        </div>
-        <div style={{ width: 70, height: 4, borderRadius: 5, background: "#3c3932", margin: "0 auto 6px" }} />
+        <div style={{ width: 70, height: 4, borderRadius: 5, background: "#3c3932", margin: "14px auto 6px" }} />
       </div>
 
       {/* Assistant card — approved copy, upright, shifted right so it only
