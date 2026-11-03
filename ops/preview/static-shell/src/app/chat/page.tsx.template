@@ -1,0 +1,2 @@
+import { PreviewNotice } from "@/components/PreviewNotice";
+export default function ChatPreview() { return <PreviewNotice title="Ассистент в тестовой версии не подключён" />; }

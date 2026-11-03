@@ -1,0 +1,12 @@
+import Link from "next/link";
+
+export function PreviewNotice({ title }: { title: string }) {
+  return (
+    <main style={{ minHeight: "100vh", padding: 32, background: "#fbf8f0", display: "grid", placeContent: "center", gap: 18, maxWidth: "100%" }}>
+      <p>Закрытое превью Offgluten</p>
+      <h1>{title}</h1>
+      <p style={{ maxWidth: 520 }}>На этом адресе проверяем дизайн сайта. Авторизация, диалоги и загрузка документов здесь не подключены.</p>
+      <Link href="/preview/hero-c/" style={{ textDecoration: "underline" }}>Вернуться на главную</Link>
+    </main>
+  );
+}

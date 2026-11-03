@@ -1,0 +1,12 @@
+import type { Metadata } from "next";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Offgluten — закрытое превью",
+  description: "Тестовая версия дизайна Offgluten",
+  robots: { index: false, follow: false },
+};
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <html lang="ru"><body>{children}</body></html>;
+}

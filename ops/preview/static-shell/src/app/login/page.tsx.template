@@ -1,0 +1,2 @@
+import { PreviewNotice } from "@/components/PreviewNotice";
+export default function LoginPreview() { return <PreviewNotice title="Вход в рабочий аккаунт здесь отключён" />; }
