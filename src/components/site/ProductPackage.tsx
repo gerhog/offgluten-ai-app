@@ -1,10 +1,15 @@
 // Real product-package illustration (fictional brand "Здоровое утро",
 // generated asset, transparent background). Square source (1254x1254) with
-// transparent margins around the pouch — rendered at its native aspect
-// ratio so nothing is stretched or cropped. Brand/product name and
-// descriptor live inside the top ~55% of the image; keep overlay UI below
-// that band so the name is never covered.
-export function ProductPackage() {
+// transparent margins around the pouch. Fills its parent box — the parent
+// controls the displayed aspect ratio via width/height, and `fit` decides
+// whether the square source is letterboxed ("contain") or cropped to match
+// ("cover"). Brand/product name and descriptor live inside the top ~55% of
+// the image, so avoid tight vertical crops that could cut into that band.
+type Props = {
+  fit?: "contain" | "cover";
+};
+
+export function ProductPackage({ fit = "contain" }: Props) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -13,9 +18,9 @@ export function ProductPackage() {
       width={1254}
       height={1254}
       style={{
-        width: 320,
-        height: 320,
-        objectFit: "contain",
+        width: "100%",
+        height: "100%",
+        objectFit: fit,
         filter: "drop-shadow(0 26px 34px rgba(60, 45, 20, 0.22))",
         display: "block",
       }}

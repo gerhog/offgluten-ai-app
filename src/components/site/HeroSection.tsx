@@ -2,18 +2,35 @@ import Link from "next/link";
 import { siteTheme } from "./theme";
 import { WheatMark } from "./WheatMark";
 import { AssistantPeekCard } from "./AssistantPeekCard";
-import { ProductScenario } from "./ProductScenario";
+import { PhoneScanner } from "./PhoneScanner";
 
 type Props = {
   variant: "a" | "b" | "c";
 };
 
-// Shared copy for both variants — only the right-side visual differs.
+// Shared headline/description across all variants (per design handoff: retain
+// the existing headline when iterating on the right-side visual).
 const HEADLINE = "Жизнь без глютена — понятнее каждый день";
 const SUBTEXT =
   "Помогаем разобраться в составе продуктов, питании и вопросах о глютене — для себя и ребёнка.";
 
+// Variant C (scanner concept) uses its own action pair per
+// docs/design/hero-scanner-handoff.md — the scanner isn't built yet, so its
+// primary action routes to a clearly-marked preview stub, not a real feature.
+const ACTIONS = {
+  ab: {
+    primary: { label: "Спросить ассистента", href: "/chat" },
+    secondary: { label: "Изучить продукты", href: "/preview/products-soon" },
+  },
+  c: {
+    primary: { label: "Проверить продукт", href: "/preview/scanner-soon" },
+    secondary: { label: "Спросить ассистента", href: "/chat" },
+  },
+};
+
 export function HeroSection({ variant }: Props) {
+  const actions = variant === "c" ? ACTIONS.c : ACTIONS.ab;
+
   return (
     <section
       style={{
@@ -52,7 +69,7 @@ export function HeroSection({ variant }: Props) {
         </p>
         <div style={{ display: "flex", gap: 14 }}>
           <Link
-            href="/chat"
+            href={actions.primary.href}
             style={{
               fontSize: 15.5,
               fontWeight: 600,
@@ -62,10 +79,10 @@ export function HeroSection({ variant }: Props) {
               borderRadius: 11,
             }}
           >
-            Спросить ассистента
+            {actions.primary.label}
           </Link>
           <Link
-            href="/preview/products-soon"
+            href={actions.secondary.href}
             style={{
               fontSize: 15.5,
               fontWeight: 600,
@@ -76,7 +93,7 @@ export function HeroSection({ variant }: Props) {
               borderRadius: 11,
             }}
           >
-            Изучить продукты
+            {actions.secondary.label}
           </Link>
         </div>
       </div>
@@ -90,7 +107,7 @@ export function HeroSection({ variant }: Props) {
         }}
       >
         {variant === "c" ? (
-          <ProductScenario />
+          <PhoneScanner />
         ) : (
           <>
             <div

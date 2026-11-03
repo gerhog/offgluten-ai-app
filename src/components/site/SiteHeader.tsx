@@ -3,14 +3,19 @@ import { siteTheme } from "./theme";
 
 // Compact header per composition reference: logo + nav + auth entry, lots of
 // breathing room, no heavy border. Nav items without a real destination yet
-// are rendered as plain text, not dead links.
+// are rendered as plain text, not dead links. Scanner and catalog are
+// separate not-yet-built sections, each with its own clearly-marked preview
+// stub — not grouped under one generic "soon" page.
 const NAV_ITEMS: Array<{ label: string; href?: string }> = [
-  { label: "Главная", href: "/preview/hero-a" },
   { label: "Ассистент", href: "/chat" },
-  { label: "Продукты", href: "/preview/products-soon" },
+  { label: "Сканер упаковки", href: "/preview/scanner-soon" },
+  { label: "Безглютеновые продукты", href: "/preview/products-soon" },
   { label: "База знаний" },
-  { label: "О проекте" },
 ];
+
+// Logo target is a stand-in for the future public "/" homepage — "/" itself
+// is still the authenticated-app redirect route and not part of this preview.
+const HOME_HREF = "/preview/hero-a";
 
 export function SiteHeader() {
   return (
@@ -24,8 +29,10 @@ export function SiteHeader() {
         margin: "0 auto",
       }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/LOGO.png" alt="Offgluten" style={{ height: 22 }} />
+      <Link href={HOME_HREF}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/LOGO.png" alt="Offgluten" style={{ height: 22 }} />
+      </Link>
 
       <nav style={{ display: "flex", alignItems: "center", gap: 36 }}>
         {NAV_ITEMS.map((item) =>

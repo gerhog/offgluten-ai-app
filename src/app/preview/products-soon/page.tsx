@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { siteTheme } from "@/components/site/theme";
 
-export const metadata = { title: "Offgluten — Продукты (скоро)" };
+export const metadata = { title: "Offgluten — Безглютеновые продукты (скоро)" };
 
-// Clearly-marked stub target for the "Изучить продукты" CTA until the
-// Products section is built. Not a real feature page.
+// Clearly-marked stub target for the "Безглютеновые продукты" nav item and
+// the A/B hero's "Изучить продукты" CTA until the catalog section is built.
+// Not a real feature page.
 export default function ProductsSoonPreview() {
   return (
     <div
@@ -23,7 +24,7 @@ export default function ProductsSoonPreview() {
         ПРЕВЬЮ — РАЗДЕЛ В РАЗРАБОТКЕ
       </p>
       <h1 style={{ fontSize: 28, color: siteTheme.textDark, margin: "0 0 12px" }}>
-        Раздел «Продукты» скоро появится
+        Раздел «Безглютеновые продукты» скоро появится
       </h1>
       <p style={{ fontSize: 15, color: siteTheme.textMuted, maxWidth: 420, margin: "0 0 24px" }}>
         В первой версии сайта здесь будет ограниченный список продуктов, без полноценной базы и сканера.
