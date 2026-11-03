@@ -8,9 +8,11 @@ type Props = {
   variant: "a" | "b" | "c";
 };
 
-// Shared headline/description across all variants (per design handoff: retain
-// the existing headline when iterating on the right-side visual).
-const HEADLINE = "Жизнь без глютена — понятнее каждый день";
+// A/B keep their original single-line headline/description untouched — only
+// C's text styling was revised (two forced lines, smaller size, tighter
+// spacing to the actions row).
+const HEADLINE_AB = "Жизнь без глютена — понятнее каждый день";
+const HEADLINE_C_LINES = ["Жизнь без глютена —", "понятнее каждый день."];
 const SUBTEXT =
   "Помогаем разобраться в составе продуктов, питании и вопросах о глютене — для себя и ребёнка.";
 
@@ -29,7 +31,8 @@ const ACTIONS = {
 };
 
 export function HeroSection({ variant }: Props) {
-  const actions = variant === "c" ? ACTIONS.c : ACTIONS.ab;
+  const isC = variant === "c";
+  const actions = isC ? ACTIONS.c : ACTIONS.ab;
 
   return (
     <section
@@ -46,22 +49,31 @@ export function HeroSection({ variant }: Props) {
       <div style={{ maxWidth: 560 }}>
         <h1
           style={{
-            fontSize: 58,
+            fontSize: isC ? 50 : 58,
             fontWeight: 700,
-            lineHeight: 1.08,
+            lineHeight: 1.1,
             letterSpacing: "-0.03em",
             color: siteTheme.textDark,
             margin: "0 0 24px",
+            maxWidth: isC ? 560 : undefined,
           }}
         >
-          {HEADLINE}
+          {isC ? (
+            <>
+              {HEADLINE_C_LINES[0]}
+              <br />
+              {HEADLINE_C_LINES[1]}
+            </>
+          ) : (
+            HEADLINE_AB
+          )}
         </h1>
         <p
           style={{
             fontSize: 18,
             lineHeight: 1.6,
             color: siteTheme.textMuted,
-            margin: "0 0 36px",
+            margin: isC ? "0 0 20px" : "0 0 36px",
             maxWidth: 440,
           }}
         >
@@ -106,7 +118,7 @@ export function HeroSection({ variant }: Props) {
           justifyContent: "center",
         }}
       >
-        {variant === "c" ? (
+        {isC ? (
           <PhoneScanner />
         ) : (
           <>

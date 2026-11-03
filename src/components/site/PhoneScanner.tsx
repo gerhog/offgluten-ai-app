@@ -4,8 +4,8 @@ import { ProductPackage } from "./ProductPackage";
 // "Scanner" hero composition (variant C, per docs/design/hero-scanner-handoff.md).
 // A compact, slightly tilted phone with the package inside a scan frame,
 // a neutral marker panel (color is supplemental, never a safety verdict),
-// and one assistant card with the approved copy. No extra floating cards,
-// halos, or a second dialogue panel.
+// and one upright assistant card with the approved copy. No extra floating
+// cards, halos, or a second dialogue panel.
 
 type Marker = {
   label: string;
@@ -25,27 +25,23 @@ const TONE_COLORS: Record<Marker["tone"], { dot: string; ring: string; pillBg: s
   unknown: { dot: "#9e978c", ring: "#f0ede7", pillBg: "#eeece8", pillText: "#777064" },
 };
 
+// Wrapper width is the true visual bounding box (phone + card, accounting
+// for their overlap) so the parent's centering is accurate and the card
+// never overflows the viewport at narrower desktop widths (checked at 1280
+// and 1440) — an extra-wide wrapper with off-center content was the earlier
+// cause of horizontal overflow.
+const PHONE_WIDTH = 236;
+const CARD_WIDTH = 232;
+const CARD_OVERLAP = 28;
+const SCENE_WIDTH = PHONE_WIDTH + CARD_WIDTH - CARD_OVERLAP;
+
 export function PhoneScanner() {
   return (
-    <div style={{ position: "relative", width: 480, display: "flex", justifyContent: "center" }}>
-      {/* Demo-state label */}
-      <span
-        style={{
-          position: "absolute",
-          top: -4,
-          left: 36,
-          fontSize: 11.5,
-          color: "#8a8171",
-          fontWeight: 500,
-        }}
-      >
-        Пример работы сервиса
-      </span>
-
+    <div style={{ position: "relative", width: SCENE_WIDTH }}>
       {/* Phone */}
       <div
         style={{
-          width: 236,
+          width: PHONE_WIDTH,
           marginTop: 24,
           border: "6px solid #292824",
           borderRadius: 36,
@@ -57,19 +53,19 @@ export function PhoneScanner() {
         }}
       >
         {/* Notch */}
-        <div style={{ width: 72, height: 18, background: "#24231f", borderRadius: 20, margin: "9px auto 12px" }} />
+        <div style={{ width: 72, height: 16, background: "#24231f", borderRadius: 20, margin: "6px auto 8px" }} />
 
-        <div style={{ textAlign: "center", fontSize: 13, fontWeight: 600, margin: "0 10px 4px", color: "#282620" }}>
+        <div style={{ textAlign: "center", fontSize: 13, fontWeight: 600, margin: "0 10px 3px", color: "#282620" }}>
           Проверка продукта
         </div>
-        <div style={{ textAlign: "center", fontSize: 11, color: "#797365", marginBottom: 12 }}>
+        <div style={{ textAlign: "center", fontSize: 11, color: "#797365", marginBottom: 8 }}>
           Рисовые хлебцы
         </div>
 
         {/* Viewfinder */}
         <div
           style={{
-            height: 190,
+            height: 174,
             margin: "0 14px",
             position: "relative",
             background: "#eee8da",
@@ -105,7 +101,7 @@ export function PhoneScanner() {
             />
           ))}
 
-          <div style={{ width: 150, height: 175, position: "relative" }}>
+          <div style={{ width: 150, height: 150, position: "relative" }}>
             <ProductPackage fit="cover" />
           </div>
         </div>
@@ -113,7 +109,7 @@ export function PhoneScanner() {
         {/* Markers */}
         <div
           style={{
-            margin: "11px 12px 9px",
+            margin: "8px 12px 7px",
             background: "#fffdf9",
             border: "1px solid #e8e3d8",
             borderRadius: 12,
@@ -129,7 +125,7 @@ export function PhoneScanner() {
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  padding: "9px 0",
+                  padding: "7px 0",
                   borderBottom: i < MARKERS.length - 1 ? "1px solid #eee9df" : "none",
                 }}
               >
@@ -165,25 +161,25 @@ export function PhoneScanner() {
           })}
         </div>
 
-        <div style={{ fontSize: 9, color: "#8a8171", textAlign: "center", padding: "0 0 10px" }}>
+        <div style={{ fontSize: 9, color: "#8a8171", textAlign: "center", padding: "0 0 7px" }}>
           Демонстрационный продукт
         </div>
-        <div style={{ width: 70, height: 4, borderRadius: 5, background: "#3c3932", margin: "0 auto 8px" }} />
+        <div style={{ width: 70, height: 4, borderRadius: 5, background: "#3c3932", margin: "0 auto 6px" }} />
       </div>
 
-      {/* Assistant card — approved copy, overlaps only the lower-right phone edge */}
+      {/* Assistant card — approved copy, upright, shifted right so it only
+          grazes the phone's edge instead of covering the marker panel */}
       <div
         style={{
           position: "absolute",
-          left: 336,
-          bottom: 60,
-          width: 212,
+          left: PHONE_WIDTH - CARD_OVERLAP,
+          bottom: 56,
+          width: CARD_WIDTH,
           background: "#fff",
           border: "1px solid #e4ddd0",
           borderRadius: 16,
-          boxShadow: "0 14px 30px rgba(85,71,40,0.07)",
-          padding: 14,
-          transform: "rotate(3deg)",
+          boxShadow: "0 14px 30px rgba(85,71,40,0.1)",
+          padding: 16,
         }}
       >
         <div
@@ -191,7 +187,7 @@ export function PhoneScanner() {
             display: "flex",
             alignItems: "center",
             gap: 7,
-            fontSize: 10,
+            fontSize: 10.5,
             color: "#777061",
             borderBottom: "1px solid #f0ebe2",
             paddingBottom: 8,
@@ -216,10 +212,10 @@ export function PhoneScanner() {
           Ассистент Offgluten
         </div>
 
-        <div style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.4, color: "#39352c", marginBottom: 8 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.4, color: "#39352c", marginBottom: 8 }}>
           Рис и соль — но есть нюанс
         </div>
-        <p style={{ fontSize: 11.5, lineHeight: 1.5, color: "#5f584a", margin: "0 0 12px" }}>
+        <p style={{ fontSize: 12.5, lineHeight: 1.55, color: "#5f584a", margin: "0 0 12px" }}>
           На упаковке указаны возможные следы пшеницы. Разберём, что это значит с учётом ваших ограничений.
         </p>
 
@@ -228,7 +224,7 @@ export function PhoneScanner() {
           style={{
             display: "block",
             textAlign: "center",
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 600,
             color: "#302a1c",
             background: "#f7d36a",
