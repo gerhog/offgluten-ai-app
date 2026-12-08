@@ -1,13 +1,16 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { siteTheme } from "./theme";
 
 // Fifth screen of the hero C page — not a new route. Four static cards
 // explaining what an answer is grounded in, from a visual reference
 // (.codex/visualizations/.../offgluten-answer-foundations.html), rebuilt as
 // native components. Purely informational/trust copy — no interactivity, no
-// real recognition/profile/chat data. The reference's decorative background
-// ring (a ResizeObserver-positioned circle behind the cards) was
-// intentionally left out here: it's a pure visual flourish layered on top of
-// the content this task specified, not part of the explicit requirements.
+// real recognition/profile/chat data. Client component only because of the
+// decorative ring below: its on-screen position depends on measured card
+// geometry (grid gaps, content-driven row heights), so it's recomputed via
+// ResizeObserver rather than expressed in CSS alone.
 
 type Card = {
   label: string;
@@ -64,6 +67,40 @@ const CARDS: Card[] = [
 ];
 
 export function AnswerFoundationsSection() {
+  const boardRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLElement | null)[]>([]);
+
+  useEffect(() => {
+    const board = boardRef.current;
+    const cards = cardRefs.current.filter((card): card is HTMLElement => card !== null);
+    if (!board || cards.length < 4) return;
+
+    // Positions one shared ring behind the 2x2 grid: the crossing point of
+    // the column gap (between cards 0/1) and row gap (between cards 1/2),
+    // expressed per-card as an offset so each card's clipped ::before slice
+    // lines up into a single circle. Must re-run after layout changes
+    // (e.g. min-height making a row taller) since the crossing point moves.
+    function alignRing() {
+      const a = cards[0].getBoundingClientRect();
+      const b = cards[1].getBoundingClientRect();
+      const c = cards[2].getBoundingClientRect();
+      const x = (a.right + b.left) / 2;
+      const y = (b.bottom + c.top) / 2;
+      cards.forEach((card) => {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty("--og-ring-left", `${x - r.left - 170}px`);
+        card.style.setProperty("--og-ring-top", `${y - r.top - 170}px`);
+      });
+    }
+
+    alignRing();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(alignRing);
+    observer.observe(board);
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section className="foundations-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
       <style>{`
@@ -74,6 +111,29 @@ export function AnswerFoundationsSection() {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 16px;
+          align-items: stretch;
+        }
+
+        .foundations-card {
+          position: relative;
+          overflow: hidden;
+          isolation: isolate;
+          min-height: 260px;
+        }
+
+        .foundations-card::before {
+          content: "";
+          position: absolute;
+          left: var(--og-ring-left, 0px);
+          top: var(--og-ring-top, 0px);
+          width: 340px;
+          height: 340px;
+          box-sizing: border-box;
+          border: 28px solid #dce3eb;
+          border-radius: 50%;
+          opacity: 0.65;
+          pointer-events: none;
+          z-index: -1;
         }
 
         @media (max-width: 700px) {
@@ -82,6 +142,8 @@ export function AnswerFoundationsSection() {
 
         @media (max-width: 620px) {
           .foundations-board { grid-template-columns: 1fr; }
+          .foundations-card { min-height: 0; }
+          .foundations-card::before { display: none; }
         }
 
         @media (max-width: 420px) {
@@ -101,13 +163,16 @@ export function AnswerFoundationsSection() {
       </p>
 
       <div className="foundations-inner" style={{ marginTop: 28 }}>
-        <div className="foundations-board">
-          {CARDS.map((card) => {
+        <div className="foundations-board" ref={boardRef}>
+          {CARDS.map((card, index) => {
             const Icon = card.icon;
             return (
               <article
                 key={card.label}
                 className="foundations-card"
+                ref={(el) => {
+                  cardRefs.current[index] = el;
+                }}
                 style={{
                   display: "flex",
                   flexDirection: "column",
