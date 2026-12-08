@@ -21,4 +21,6 @@ export const siteTheme = {
   tileLavenderBorder: "#e9e3ef",
   tileBlue: "#edf3f5",
   tileBlueBorder: "#e1eaed",
+  tileYellow: "#fff5df",
+  tileYellowBorder: "#f0e4c9",
 };
