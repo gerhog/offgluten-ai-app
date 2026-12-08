@@ -1,5 +1,13 @@
 # Private design preview
 
+## Latest verified release — 2026-12-08
+
+- Source: `92eb6007711890e3d7cdaa5ffa3cde161fafadd2`, fourth-section shared-background refinement completed by Codex.
+- Active link: `/srv/offgluten-preview/current` -> `releases/20261208-92eb600` (relative target required).
+- Previous release `releases/20261208-6420eb2` and older versions retained for rollback.
+- Built locally with the static-preview script; topic/feedback interactions and desktop alignment verified before and after deployment. External unauthenticated401, internal static200, API404, n8n readinessok.
+- Deployment details below describe the original setup; this section supersedes its original source/release identifiers.
+
 ## Deployment
 
 - URL: `https://preview.offgluten.ru/` (root renders hero C).
