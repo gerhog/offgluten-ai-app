@@ -100,11 +100,22 @@ export function EverydayQuestionsSection() {
         .everyday-root { padding: 0 64px 96px; }
         .everyday-inner { width: 100%; max-width: 1080px; margin-inline: auto; }
 
+        /* Unified lavender stage wrapping both columns — questions no
+           longer carry their own background/border/padding, and both
+           columns stretch to the same height as each other. */
         .everyday-layout {
           display: grid;
           grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-          gap: 32px;
-          align-items: start;
+          gap: 20px;
+          align-items: stretch;
+          background: ${siteTheme.tileLavender};
+          border: 1px solid ${siteTheme.tileLavenderBorder};
+          border-radius: 24px;
+          padding: 18px;
+        }
+        .everyday-questions {
+          align-self: stretch;
+          grid-template-rows: repeat(4, minmax(0, 1fr));
         }
 
         .everyday-question:hover { background: #faf8fd; border-color: #d2c6df; }
@@ -117,13 +128,15 @@ export function EverydayQuestionsSection() {
         }
 
         @media (max-width: 620px) {
-          .everyday-layout { grid-template-columns: 1fr; gap: 20px; }
+          .everyday-layout { grid-template-columns: 1fr; gap: 16px; padding: 12px; border-radius: 20px; }
+          .everyday-questions { grid-template-rows: none; }
+          .everyday-action { align-self: stretch !important; }
         }
 
         @media (max-width: 420px) {
           .everyday-root { padding: 0 20px 48px; }
+          .everyday-layout { padding: 10px !important; }
           .everyday-dialog { padding: 16px !important; }
-          .everyday-questions { padding: 10px !important; }
         }
       `}</style>
 
@@ -146,10 +159,6 @@ export function EverydayQuestionsSection() {
             style={{
               display: "grid",
               gap: 10,
-              background: siteTheme.tileLavender,
-              border: `1px solid ${siteTheme.tileLavenderBorder}`,
-              borderRadius: 22,
-              padding: 12,
             }}
           >
             {TOPIC_ORDER.map((key) => {
@@ -230,10 +239,11 @@ export function EverydayQuestionsSection() {
             aria-label="Черновой пример ответа ассистента"
             style={{
               minWidth: 0,
+              display: "flex",
+              flexDirection: "column",
               background: siteTheme.white,
-              border: `1px solid ${siteTheme.border}`,
+              border: "1px solid #e9e3ef",
               borderRadius: 22,
-              boxShadow: "0 12px 30px rgba(56, 44, 22, 0.035)",
               padding: 22,
             }}
           >
@@ -284,7 +294,7 @@ export function EverydayQuestionsSection() {
               {topic.question}
             </div>
 
-            <div aria-live="polite">
+            <div aria-live="polite" style={{ marginBottom: 18 }}>
               <h3 style={{ fontSize: 19, lineHeight: 1.3, fontWeight: 600, letterSpacing: "-0.015em", color: siteTheme.textDark, marginBottom: 8 }}>
                 {topic.heading}
               </h3>
@@ -354,8 +364,8 @@ export function EverydayQuestionsSection() {
               aria-expanded={feedbackOpen}
               onClick={() => setFeedbackOpen((open) => !open)}
               style={{
-                display: "block",
-                marginTop: 18,
+                alignSelf: "flex-start",
+                marginTop: "auto",
                 minHeight: 44,
                 background: siteTheme.accentYellow,
                 border: 0,

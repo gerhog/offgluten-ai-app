@@ -1,9 +1,14 @@
 # Offgluten project memory
 
-Last updated: 2026-10-13
+Last updated: 2026-12-08
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
+
+## Fourth-section completion — 2026-12-08
+
+- User authorized Codex to continue Claude’s unfinished shared-background refinement in this checkout. Reviewed and retained Claude’s uncommitted changes to `EverydayQuestionsSection.tsx`: one lavender stage, stretching desktop columns, equal question rows, flex-positioned action, mobile stacking. No medical copy or live-data integration changed.
+- Implementation saved for immutable build and browser verification; deployment is pending. Previous hosted release at handover: `20261208-6420eb2`.
 
 ## Product
 
