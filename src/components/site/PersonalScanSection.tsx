@@ -1,0 +1,408 @@
+"use client";
+
+import { useState } from "react";
+import { ProductPackage } from "./ProductPackage";
+import { siteTheme } from "./theme";
+
+// Third screen of the hero C page — not a new route. Demonstrates the
+// intended "scan + personal profile" result screen from a visual reference
+// (.codex/visualizations/.../offgluten-personal-scan.html), rebuilt as a
+// native, self-contained interactive component. Everything here is a local
+// demo state: no recognition, profile, memory, or chat is actually wired up.
+// The "Обсудить с ассистентом" and "Дополнить/Заполнить профиль" actions
+// reveal inline demo text, matching the reference, rather than navigating —
+// there is nothing real yet to navigate to.
+
+type ProfileState = "filled" | "empty";
+
+const PROFILE_COPY: Record<
+  ProfileState,
+  { basis: string; answer: string; hintVisible: boolean; profileButton: string; feedback: string }
+> = {
+  filled: {
+    basis: "состав и предупреждения на этикетке · целиакия из вашего профиля",
+    answer:
+      "В составе — рис и соль, но есть предупреждение о следах пшеницы. С учётом целиакии в вашем профиле важно уточнить сведения о контроле глютена при производстве.",
+    hintVisible: false,
+    profileButton: "Дополнить профиль",
+    feedback: "Диалог продолжится с результатом этой проверки и указанными в профиле ограничениями.",
+  },
+  empty: {
+    basis: "состав и предупреждения на этикетке",
+    answer:
+      "В составе — рис и соль, но производитель предупреждает о возможных следах пшеницы. Для выбора важны ваши ограничения и сведения о контроле глютена при производстве.",
+    hintVisible: true,
+    profileButton: "Заполнить профиль",
+    feedback: "Диалог продолжится с результатом этой проверки. Ассистент уточнит ваши ограничения.",
+  },
+};
+
+export function PersonalScanSection() {
+  const [activeTab, setActiveTab] = useState<"package" | "label">("label");
+  const [profileState, setProfileState] = useState<ProfileState>("filled");
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+
+  const copy = PROFILE_COPY[profileState];
+
+  return (
+    <section className="personal-scan-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
+      <style>{`
+        .personal-scan-root { padding: 0 64px 96px; }
+        .personal-scan-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+          gap: 40px;
+          align-items: start;
+        }
+        .personal-scan-tab:hover { background: rgba(255,255,255,0.6); }
+        .personal-scan-capture { position: relative; }
+        .personal-scan-capture::before,
+        .personal-scan-capture::after {
+          content: "";
+          position: absolute;
+          width: 22px;
+          height: 22px;
+          pointer-events: none;
+          border: solid #a88a43;
+        }
+        .personal-scan-capture::before { top: 10px; left: 10px; border-width: 2px 0 0 2px; border-radius: 7px 0 0 0; }
+        .personal-scan-capture::after { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; border-radius: 0 0 7px 0; }
+        .personal-scan-profile-link:hover,
+        .personal-scan-primary:hover { opacity: 0.85; }
+        .personal-scan-details summary:hover { color: ${siteTheme.textDark}; }
+
+        @media (max-width: 860px) {
+          .personal-scan-root { padding: 0 24px 56px; }
+          .personal-scan-grid { grid-template-columns: 1fr; gap: 24px; }
+          .personal-scan-intro { max-width: none !important; }
+        }
+
+        @media (max-width: 420px) {
+          .personal-scan-root { padding: 0 20px 48px; }
+          .personal-scan-card { padding: 16px !important; }
+        }
+      `}</style>
+
+      <div className="personal-scan-grid">
+        <div>
+          <div style={{ fontSize: 10, letterSpacing: "0.12em", textTransform: "uppercase", color: siteTheme.textMuted, marginBottom: 13, lineHeight: 1.6 }}>
+            Сканер упаковки и состава
+          </div>
+          <h2 style={{ fontSize: 36, fontWeight: 600, lineHeight: 1.15, letterSpacing: "-0.02em", color: siteTheme.textDark, margin: 0 }}>
+            Важное в составе — с понятным объяснением.
+          </h2>
+          <p className="personal-scan-intro" style={{ fontSize: 14, lineHeight: 1.65, color: siteTheme.textMuted, marginTop: 13, maxWidth: 320 }}>
+            Сфотографируйте упаковку или состав крупным планом. Разберём, что требует внимания и как это связано с вашими ограничениями.
+          </p>
+        </div>
+
+        <article
+          className="personal-scan-card"
+          aria-label="Пример результата с учётом профиля"
+          style={{
+            minWidth: 0,
+            background: siteTheme.white,
+            border: `1px solid ${siteTheme.border}`,
+            borderRadius: 21,
+            boxShadow: "0 14px 40px rgba(56, 44, 22, 0.06)",
+            padding: 21,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              fontSize: 12,
+              color: siteTheme.textMuted,
+              paddingBottom: 16,
+              borderBottom: `1px solid ${siteTheme.border}`,
+            }}
+          >
+            <ScanLineIcon />
+            Проверка продукта
+            <span style={{ marginLeft: "auto", fontSize: 11 }}>Результат</span>
+          </div>
+
+          <h3 style={{ fontSize: 23, fontWeight: 600, lineHeight: 1.2, letterSpacing: "-0.015em", color: siteTheme.textDark, margin: "17px 0 4px" }}>
+            Рисовые хлебцы
+          </h3>
+          <p style={{ fontSize: 11, color: siteTheme.textMuted, marginBottom: 19 }}>Здоровое утро · вымышленный товар</p>
+
+          <div role="group" aria-label="Ракурс фотографии" style={{ display: "flex", gap: 6, marginTop: 16, marginBottom: 12 }}>
+            <button
+              type="button"
+              className="personal-scan-tab"
+              aria-pressed={activeTab === "package"}
+              onClick={() => setActiveTab("package")}
+              style={{
+                fontSize: 12,
+                padding: "9px 12px",
+                border: `1px solid ${activeTab === "package" ? "#c9bfae" : siteTheme.border}`,
+                borderRadius: 9,
+                color: activeTab === "package" ? siteTheme.textDark : "#635b50",
+                background: activeTab === "package" ? siteTheme.white : "transparent",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                minHeight: 40,
+                flex: 1,
+              }}
+            >
+              <PackageIcon />
+              Упаковка
+            </button>
+            <button
+              type="button"
+              className="personal-scan-tab"
+              aria-pressed={activeTab === "label"}
+              onClick={() => setActiveTab("label")}
+              style={{
+                fontSize: 12,
+                padding: "9px 12px",
+                border: `1px solid ${activeTab === "label" ? "#c9bfae" : siteTheme.border}`,
+                borderRadius: 9,
+                color: activeTab === "label" ? siteTheme.textDark : "#635b50",
+                background: activeTab === "label" ? siteTheme.white : "transparent",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                minHeight: 40,
+                flex: 1,
+              }}
+            >
+              <ScanTextIcon />
+              Состав
+            </button>
+          </div>
+
+          <div
+            className="personal-scan-capture"
+            style={{
+              minHeight: 150,
+              display: "grid",
+              placeItems: "center",
+              background: "#f1eadb",
+              borderRadius: 17,
+              padding: "24px 18px",
+              marginBottom: 16,
+            }}
+          >
+            {activeTab === "package" ? (
+              <div style={{ width: 120, height: 126 }}>
+                <ProductPackage />
+              </div>
+            ) : (
+              <div
+                style={{
+                  background: "#fffdf7",
+                  padding: "18px 16px",
+                  border: "1px solid #e4dac6",
+                  boxShadow: "0 7px 15px rgba(75, 52, 20, 0.07)",
+                  fontSize: 14,
+                  lineHeight: 1.65,
+                  width: "100%",
+                  maxWidth: 270,
+                  color: siteTheme.textDark,
+                }}
+              >
+                <strong style={{ fontSize: 11, letterSpacing: "1px", display: "block", marginBottom: 5 }}>СОСТАВ</strong>
+                Рисовая крупа, соль.
+                <br />
+                <mark style={{ background: "#ffe2a0", color: "#64470c", padding: "2px 3px", borderRadius: 3 }}>
+                  Может содержать следы пшеницы.
+                </mark>
+              </div>
+            )}
+          </div>
+
+          <Finding tone="neutral" title="Глютен в составе не указан" text="В списке ингредиентов — рисовая крупа и соль." />
+          <Finding
+            tone="warning"
+            title="Есть предупреждение о следах"
+            text="Производитель указывает на возможное попадание пшеницы при производстве. Простой состав сам по себе не исключает этот риск."
+          />
+
+          <section
+            aria-label="Персональный вывод"
+            style={{
+              background: "#fff7e6",
+              border: "1px solid #edce8c",
+              borderRadius: 13,
+              padding: 15,
+              marginTop: 18,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+              <strong style={{ fontSize: 16, fontWeight: 600, letterSpacing: "-0.2px", color: siteTheme.textDark }}>Мне это можно?</strong>
+              <span
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  background: "#ffe8b4",
+                  color: "#73500b",
+                  borderRadius: 7,
+                  padding: "5px 8px",
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#b77a0a", display: "inline-block" }} />
+                Стоит уточнить
+              </span>
+            </div>
+
+            <p style={{ fontSize: 12, lineHeight: 1.65, marginTop: 10, color: "#514636" }}>{copy.answer}</p>
+
+            <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid #ead7af", fontSize: 11, lineHeight: 1.65, color: "#675b46" }}>
+              <strong style={{ fontWeight: 600 }}>Учтено:</strong> {copy.basis}
+            </div>
+
+            {copy.hintVisible && (
+              <p style={{ fontSize: 12, lineHeight: 1.6, marginTop: 8, color: "#675b46" }}>
+                Добавьте ваши ограничения, чтобы получить персональный разбор.
+              </p>
+            )}
+
+            <button
+              type="button"
+              className="personal-scan-profile-link"
+              aria-expanded={profileEditorOpen}
+              onClick={() => setProfileEditorOpen((open) => !open)}
+              style={{
+                padding: "7px 0",
+                marginTop: 2,
+                border: 0,
+                background: "transparent",
+                textDecoration: "underline",
+                textUnderlineOffset: 3,
+                fontSize: 12,
+                color: "#655016",
+                minHeight: 36,
+              }}
+            >
+              {copy.profileButton}
+            </button>
+
+            {profileEditorOpen && (
+              <div style={{ marginTop: 10, borderTop: "1px solid #ead7af", paddingTop: 10 }}>
+                <label htmlFor="personal-scan-demo-profile" style={{ display: "block", fontSize: 12, marginBottom: 7, color: siteTheme.textDark }}>
+                  Профиль · демонстрационное состояние
+                </label>
+                <select
+                  id="personal-scan-demo-profile"
+                  value={profileState}
+                  onChange={(e) => setProfileState(e.target.value as ProfileState)}
+                  style={{
+                    width: "100%",
+                    maxWidth: "100%",
+                    padding: 10,
+                    background: siteTheme.white,
+                    border: "1px solid #ccbc9d",
+                    borderRadius: 7,
+                    color: siteTheme.textDark,
+                    fontSize: 13,
+                  }}
+                >
+                  <option value="filled">Целиакия указана</option>
+                  <option value="empty">Ограничения не указаны</option>
+                </select>
+              </div>
+            )}
+          </section>
+
+          <button
+            type="button"
+            className="personal-scan-primary"
+            aria-expanded={assistantOpen}
+            onClick={() => setAssistantOpen((open) => !open)}
+            style={{
+              width: "100%",
+              marginTop: 16,
+              padding: "13px 12px",
+              background: siteTheme.accentYellow,
+              color: siteTheme.textDark,
+              border: 0,
+              borderRadius: 9,
+              fontSize: 12,
+              fontWeight: 600,
+              minHeight: 44,
+            }}
+          >
+            Обсудить с ассистентом
+          </button>
+
+          {assistantOpen && (
+            <p role="status" style={{ marginTop: 10, fontSize: 12, color: siteTheme.textMuted, lineHeight: 1.6 }}>
+              {copy.feedback}
+            </p>
+          )}
+
+          <details className="personal-scan-details" style={{ marginTop: 14, fontSize: 11, color: siteTheme.textMuted }}>
+            <summary style={{ cursor: "pointer", padding: "6px 0" }}>Источники и сведения о сертификации</summary>
+            <p style={{ lineHeight: 1.6, marginTop: 7 }}>
+              Основа примера — демонстрационная этикетка. У Offgluten нет подтверждённых сведений о БГ-сертификации этого вымышленного товара.
+              Отсутствие данных у сервиса не означает отсутствие сертификата у продукта.
+            </p>
+          </details>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+function Finding({ tone, title, text }: { tone: "neutral" | "warning"; title: string; text: string }) {
+  const dot =
+    tone === "neutral"
+      ? { background: "#54916a", boxShadow: "0 0 0 4px #eaf3ed" }
+      : { background: "#d09820", boxShadow: "0 0 0 4px #fff2d5" };
+
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 23, fontSize: 13, fontWeight: 600, color: siteTheme.textDark }}>
+        <span style={{ flex: "none", width: 10, height: 10, borderRadius: "50%", ...dot }} />
+        {title}
+      </div>
+      <p style={{ fontSize: 12, color: "#625c53", lineHeight: 1.6, margin: "5px 0 0 20px" }}>{text}</p>
+    </div>
+  );
+}
+
+function ScanLineIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+      <path d="M4 7V5a1 1 0 0 1 1-1h2" strokeLinecap="round" />
+      <path d="M17 4h2a1 1 0 0 1 1 1v2" strokeLinecap="round" />
+      <path d="M20 17v2a1 1 0 0 1-1 1h-2" strokeLinecap="round" />
+      <path d="M7 20H5a1 1 0 0 1-1-1v-2" strokeLinecap="round" />
+      <line x1="4" y1="12" x2="20" y2="12" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function PackageIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path d="M21 8 12 3 3 8l9 5 9-5Z" strokeLinejoin="round" />
+      <path d="M3 8v8l9 5 9-5V8" strokeLinejoin="round" />
+      <path d="M12 13v8" />
+    </svg>
+  );
+}
+
+function ScanTextIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path d="M4 7V5a1 1 0 0 1 1-1h2" strokeLinecap="round" />
+      <path d="M17 4h2a1 1 0 0 1 1 1v2" strokeLinecap="round" />
+      <path d="M20 17v2a1 1 0 0 1-1 1h-2" strokeLinecap="round" />
+      <path d="M7 20H5a1 1 0 0 1-1-1v-2" strokeLinecap="round" />
+      <line x1="8" y1="9" x2="16" y2="9" strokeLinecap="round" />
+      <line x1="8" y1="13" x2="14" y2="13" strokeLinecap="round" />
+    </svg>
+  );
+}

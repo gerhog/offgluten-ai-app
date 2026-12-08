@@ -1,6 +1,7 @@
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { HeroSection } from "@/components/site/HeroSection";
 import { HelpCardsSection } from "@/components/site/HelpCardsSection";
+import { PersonalScanSection } from "@/components/site/PersonalScanSection";
 import { siteTheme } from "@/components/site/theme";
 
 export const metadata = { title: "Offgluten — Hero C (превью)" };
@@ -11,6 +12,7 @@ export default function HeroCPreview() {
       <SiteHeader />
       <HeroSection variant="c" />
       <HelpCardsSection />
+      <PersonalScanSection />
     </div>
   );
 }
