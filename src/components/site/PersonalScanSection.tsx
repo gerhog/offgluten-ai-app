@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProductPackage } from "./ProductPackage";
 import { siteTheme } from "./theme";
 
@@ -22,7 +22,15 @@ type ProfileState = "filled" | "empty";
 
 const PROFILE_COPY: Record<
   ProfileState,
-  { basis: string; answer: string; hintVisible: boolean; profileButton: string; feedback: string }
+  {
+    basis: string;
+    answer: string;
+    hintVisible: boolean;
+    profileButton: string;
+    feedback: string;
+    chipLabel: string;
+    popoverRestrictions: string;
+  }
 > = {
   filled: {
     basis: "состав и предупреждения на этикетке · целиакия из вашего профиля",
@@ -31,6 +39,8 @@ const PROFILE_COPY: Record<
     hintVisible: false,
     profileButton: "Дополнить профиль",
     feedback: "Это пример: в сервисе здесь откроется диалог с результатом проверки и ограничениями из вашего профиля.",
+    chipLabel: "Демо-профиль: Анна",
+    popoverRestrictions: "Учтено ограничение из профиля: целиакия.",
   },
   empty: {
     basis: "состав и предупреждения на этикетке",
@@ -39,6 +49,8 @@ const PROFILE_COPY: Record<
     hintVisible: true,
     profileButton: "Заполнить профиль",
     feedback: "Это пример: в сервисе здесь откроется диалог с результатом проверки. Ассистент уточнит ваши ограничения.",
+    chipLabel: "Указать ограничения",
+    popoverRestrictions: "Ограничения не указаны. Добавьте их для персонального разбора.",
   },
 };
 
@@ -47,8 +59,49 @@ export function PersonalScanSection() {
   const [profileState, setProfileState] = useState<ProfileState>("filled");
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [profilePopoverOpen, setProfilePopoverOpen] = useState(false);
 
   const copy = PROFILE_COPY[profileState];
+
+  const profileControlRef = useRef<HTMLDivElement>(null);
+  const profileChipRef = useRef<HTMLButtonElement>(null);
+  const profileSelectRef = useRef<HTMLSelectElement>(null);
+  const focusSelectOnOpenRef = useRef(false);
+
+  // The select only exists in the DOM once profileEditorOpen flips to true,
+  // so focusing it has to happen after that render, not in the click handler
+  // that triggers it.
+  useEffect(() => {
+    if (profileEditorOpen && focusSelectOnOpenRef.current) {
+      profileSelectRef.current?.focus();
+      focusSelectOnOpenRef.current = false;
+    }
+  }, [profileEditorOpen]);
+
+  // Close the profile popover on outside click or Escape — it's a transient
+  // disclosure, not a modal, so both dismissal paths are expected.
+  useEffect(() => {
+    if (!profilePopoverOpen) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (!profileControlRef.current?.contains(event.target as Node)) {
+        setProfilePopoverOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setProfilePopoverOpen(false);
+        profileChipRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [profilePopoverOpen]);
 
   return (
     <section className="personal-scan-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
@@ -72,6 +125,37 @@ export function PersonalScanSection() {
         .personal-scan-profile-link:hover,
         .personal-scan-primary:hover { opacity: 0.85; }
         .personal-scan-details summary:hover { color: ${siteTheme.textDark}; }
+        .personal-scan-chip:hover { background: #f3efe4; }
+        .personal-scan-popover-edit:hover { opacity: 0.85; }
+
+        .personal-scan-check-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 16px;
+          margin-bottom: 18px;
+        }
+        .personal-scan-profile-control { position: relative; flex: none; }
+        .personal-scan-popover {
+          position: absolute;
+          right: 0;
+          top: calc(100% + 8px);
+          width: 250px;
+          max-width: calc(100vw - 88px);
+          z-index: 2;
+          background: ${siteTheme.white};
+          border: 1px solid ${siteTheme.border};
+          border-radius: 12px;
+          padding: 14px;
+          box-shadow: 0 12px 28px rgba(56, 44, 22, 0.12);
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        @media (max-width: 620px) {
+          .personal-scan-check-header { flex-wrap: wrap; }
+          .personal-scan-popover { right: auto; left: 0; }
+        }
 
         .personal-scan-body {
           display: grid;
@@ -144,10 +228,92 @@ export function PersonalScanSection() {
               padding: 22,
             }}
           >
-            <h3 style={{ fontSize: 23, fontWeight: 600, lineHeight: 1.2, letterSpacing: "-0.015em", color: siteTheme.textDark, margin: "0 0 4px" }}>
-              Рисовые хлебцы
-            </h3>
-            <p style={{ fontSize: 11, color: siteTheme.textMuted, marginBottom: 18 }}>Здоровое утро</p>
+            <div className="personal-scan-check-header">
+              <div>
+                <h3 style={{ fontSize: 23, fontWeight: 600, lineHeight: 1.2, letterSpacing: "-0.015em", color: siteTheme.textDark, margin: "0 0 4px" }}>
+                  Рисовые хлебцы
+                </h3>
+                <p style={{ fontSize: 11, color: siteTheme.textMuted, margin: 0 }}>Здоровое утро</p>
+              </div>
+
+              <div className="personal-scan-profile-control" ref={profileControlRef}>
+                <button
+                  type="button"
+                  ref={profileChipRef}
+                  className="personal-scan-chip"
+                  aria-expanded={profilePopoverOpen}
+                  aria-controls="personal-scan-profile-popover"
+                  onClick={() => setProfilePopoverOpen((open) => !open)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    minHeight: 40,
+                    padding: "7px 10px",
+                    background: "#f8f5ed",
+                    border: `1px solid ${siteTheme.border}`,
+                    borderRadius: 10,
+                    color: "#39352c",
+                    fontSize: 12,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: "grid",
+                      placeItems: "center",
+                      width: 25,
+                      height: 25,
+                      borderRadius: "50%",
+                      background: siteTheme.accentYellowSoft,
+                      color: "#594616",
+                      fontWeight: 600,
+                      fontSize: 12,
+                      flex: "none",
+                    }}
+                  >
+                    А
+                  </span>
+                  <span style={{ lineHeight: "20px" }}>{copy.chipLabel}</span>
+                  <span
+                    aria-hidden="true"
+                    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", color: "#6b6762" }}
+                  >
+                    <ChevronDownIcon />
+                  </span>
+                </button>
+
+                {profilePopoverOpen && (
+                  <div id="personal-scan-profile-popover" className="personal-scan-popover">
+                    <strong style={{ fontWeight: 600, display: "block", marginBottom: 5 }}>Проверяем для Анны</strong>
+                    <p style={{ margin: 0, color: siteTheme.textDark }}>{copy.popoverRestrictions}</p>
+                    <button
+                      type="button"
+                      className="personal-scan-popover-edit"
+                      onClick={() => {
+                        setProfilePopoverOpen(false);
+                        setProfileEditorOpen(true);
+                        focusSelectOnOpenRef.current = true;
+                      }}
+                      style={{
+                        display: "inline-block",
+                        marginTop: 8,
+                        padding: 0,
+                        border: 0,
+                        background: "transparent",
+                        textDecoration: "underline",
+                        textUnderlineOffset: 3,
+                        fontSize: 12,
+                        color: "#655016",
+                      }}
+                    >
+                      {copy.profileButton}
+                    </button>
+                    <p style={{ color: siteTheme.textMuted, fontSize: 11, marginTop: 8, marginBottom: 0 }}>Демонстрационные данные</p>
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div className="personal-scan-body">
               <div>
@@ -316,6 +482,7 @@ export function PersonalScanSection() {
                       </label>
                       <select
                         id="personal-scan-demo-profile"
+                        ref={profileSelectRef}
                         value={profileState}
                         onChange={(e) => setProfileState(e.target.value as ProfileState)}
                         style={{
@@ -426,6 +593,14 @@ function ScanTextIcon() {
       <path d="M7 20H5a1 1 0 0 1-1-1v-2" strokeLinecap="round" />
       <line x1="8" y1="9" x2="16" y2="9" strokeLinecap="round" />
       <line x1="8" y1="13" x2="14" y2="13" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+      <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
