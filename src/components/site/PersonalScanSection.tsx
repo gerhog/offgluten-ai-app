@@ -14,11 +14,15 @@ import { siteTheme } from "./theme";
 // there is nothing real yet to navigate to.
 //
 // Layout: the outer section matches the page's standard shell (max-width
-// 1360px, 64px side padding), so the heading and the blue demo stage start
-// on the same left edge as the hero and "С чем вам помочь?" sections above —
-// 1232px wide, 104px from the viewport edge at 1440px. The result card's own
-// body grid (minmax(300px, .85fr) / minmax(0, 1.15fr)) is independent of
-// that outer alignment. No fixed height or label tilt anywhere.
+// 1360px, 64px side padding), so the heading/description start on the same
+// left edge as the hero and "С чем вам помочь?" sections above — 104px from
+// the viewport edge at 1440px. The blue demo stage is deliberately narrower
+// than that: max-width:1080px, centered via margin-inline:auto within the
+// same padded area, which lands it at 180px from the viewport edge at
+// 1440px — an intentional width difference from the heading, not a bug. The
+// result card's own body grid (380px photo column / flexible result column)
+// is independent of that outer alignment. No fixed height or label tilt
+// anywhere.
 
 type ProfileState = "filled" | "empty";
 
@@ -160,7 +164,7 @@ export function PersonalScanSection() {
 
         .personal-scan-body {
           display: grid;
-          grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr);
+          grid-template-columns: 380px minmax(0, 1fr);
           gap: 32px;
           align-items: start;
         }
@@ -201,6 +205,9 @@ export function PersonalScanSection() {
           className="personal-scan-stage"
           aria-label="Демонстрация сервиса"
           style={{
+            width: "100%",
+            maxWidth: 1080,
+            marginInline: "auto",
             background: "#edf3f5",
             border: "1px solid #dce6eb",
             borderRadius: 24,
