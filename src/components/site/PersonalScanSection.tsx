@@ -55,6 +55,14 @@ export function PersonalScanSection() {
           gap: 40px;
           align-items: start;
         }
+        /* Compact, phone/app-sized result widget — not a column-wide card.
+           Right-aligned within its grid track on desktop; full-width once
+           the grid stacks to one column on narrower screens. */
+        .personal-scan-card {
+          width: 100%;
+          max-width: 430px;
+          margin-left: auto;
+        }
         .personal-scan-tab:hover { background: rgba(255,255,255,0.6); }
         .personal-scan-capture { position: relative; }
         .personal-scan-capture::before,
@@ -73,9 +81,13 @@ export function PersonalScanSection() {
         .personal-scan-details summary:hover { color: ${siteTheme.textDark}; }
 
         @media (max-width: 860px) {
-          .personal-scan-root { padding: 0 24px 56px; }
           .personal-scan-grid { grid-template-columns: 1fr; gap: 24px; }
           .personal-scan-intro { max-width: none !important; }
+          .personal-scan-card { max-width: none; margin-left: 0; }
+        }
+
+        @media (max-width: 700px) {
+          .personal-scan-root { padding: 0 24px 56px; }
         }
 
         @media (max-width: 420px) {
