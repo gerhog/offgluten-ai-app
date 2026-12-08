@@ -13,10 +13,12 @@ import { siteTheme } from "./theme";
 // reveal inline demo text, matching the reference, rather than navigating —
 // there is nothing real yet to navigate to.
 //
-// Layout: the whole composition (heading + blue demo stage) is centered to
-// max-width:960px, independent of the white result card's own internal
-// 300px/1fr body grid — this gives the required ~240px side margins at a
-// 1440px viewport without any fixed height or label tilt.
+// Layout: the outer section matches the page's standard shell (max-width
+// 1360px, 64px side padding), so the heading and the blue demo stage start
+// on the same left edge as the hero and "С чем вам помочь?" sections above —
+// 1232px wide, 104px from the viewport edge at 1440px. The result card's own
+// body grid (minmax(300px, .85fr) / minmax(0, 1.15fr)) is independent of
+// that outer alignment. No fixed height or label tilt anywhere.
 
 type ProfileState = "filled" | "empty";
 
@@ -107,7 +109,6 @@ export function PersonalScanSection() {
     <section className="personal-scan-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
       <style>{`
         .personal-scan-root { padding: 0 64px 96px; }
-        .personal-scan-inner { max-width: 960px; margin: 0 auto; }
 
         .personal-scan-tab:hover { background: rgba(255,255,255,0.6); }
         .personal-scan-capture { position: relative; }
@@ -159,7 +160,7 @@ export function PersonalScanSection() {
 
         .personal-scan-body {
           display: grid;
-          grid-template-columns: 300px minmax(0, 1fr);
+          grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr);
           gap: 32px;
           align-items: start;
         }
