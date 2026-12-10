@@ -3,6 +3,7 @@ import { siteTheme } from "./theme";
 import { WheatMark } from "./WheatMark";
 import { AssistantPeekCard } from "./AssistantPeekCard";
 import { PhoneScanner } from "./PhoneScanner";
+import { MINIAPP_CHAT_URL } from "./miniappLinks";
 
 type Props = {
   variant: "a" | "b" | "c";
@@ -19,14 +20,16 @@ const SUBTEXT =
 // Variant C (scanner concept) uses its own action pair per
 // docs/design/hero-scanner-handoff.md — the scanner isn't built yet, so its
 // primary action routes to a clearly-marked preview stub, not a real feature.
+// "Спросить ассистента" in both variants points at the real, already-deployed
+// miniapp (see miniappLinks.ts) — the assistant already exists there.
 const ACTIONS = {
   ab: {
-    primary: { label: "Спросить ассистента", href: "/chat" },
+    primary: { label: "Спросить ассистента", href: MINIAPP_CHAT_URL },
     secondary: { label: "Изучить продукты", href: "/preview/products-soon" },
   },
   c: {
     primary: { label: "Проверить продукт", href: "/preview/scanner-soon" },
-    secondary: { label: "Спросить ассистента", href: "/chat" },
+    secondary: { label: "Спросить ассистента", href: MINIAPP_CHAT_URL },
   },
 };
 

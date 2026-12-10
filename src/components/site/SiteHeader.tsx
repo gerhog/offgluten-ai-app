@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { siteTheme } from "./theme";
+import { MINIAPP_CHAT_URL, MINIAPP_LOGIN_URL } from "./miniappLinks";
 
 // Compact header per composition reference: logo + nav + auth entry, lots of
 // breathing room, no heavy border. Nav items without a real destination yet
 // are rendered as plain text, not dead links. Scanner and catalog are
 // separate not-yet-built sections, each with its own clearly-marked preview
 // stub — not grouped under one generic "soon" page.
+//
+// "Ассистент" and "Войти" point at the real, already-deployed miniapp
+// (see miniappLinks.ts) — a temporary bridge from this static preview to the
+// live app, not a merge of the two. Scanner/products stay on their local
+// preview stubs; they aren't built in the real app yet either.
 const NAV_ITEMS: Array<{ label: string; href?: string }> = [
-  { label: "Ассистент", href: "/chat" },
+  { label: "Ассистент", href: MINIAPP_CHAT_URL },
   { label: "Сканер упаковки", href: "/preview/scanner-soon" },
   { label: "Безглютеновые продукты", href: "/preview/products-soon" },
   { label: "База знаний" },
@@ -57,7 +63,7 @@ export function SiteHeader() {
       </nav>
 
       <Link
-        href="/login"
+        href={MINIAPP_LOGIN_URL}
         style={{
           fontSize: 14.5,
           fontWeight: 600,

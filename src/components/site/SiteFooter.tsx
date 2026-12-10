@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { siteTheme } from "./theme";
+import { MINIAPP_CHAT_URL } from "./miniappLinks";
 
 // Footer for the hero C page — not a new route. Built from a visual
 // reference (.codex/visualizations/.../offgluten-footer.html), rebuilt as
@@ -8,15 +9,16 @@ import { siteTheme } from "./theme";
 // footer for context — that block already exists as `FinalCtaSection`, so
 // only the `<footer>` itself was ported here, not a second/duplicate CTA.
 //
-// Plain server component — no interactivity. Nav items only link where a
-// real preview route already exists (assistant/scanner/products/knowledge
-// base); "О проекте", "Написать нам", and the two legal links have no
-// agreed target yet and render as plain (muted) text, not `href="#"` dead
-// links or invented pages, matching the same convention `SiteHeader` already
-// uses for its own not-yet-built nav items.
+// Plain server component — no interactivity. "Ассистент" points at the
+// real, already-deployed miniapp (see miniappLinks.ts); scanner/products/
+// knowledge base stay on their local preview stubs. "О проекте", "Написать
+// нам", and the two legal links have no agreed target yet and render as
+// plain (muted) text, not `href="#"` dead links or invented pages, matching
+// the same convention `SiteHeader` already uses for its own not-yet-built
+// nav items.
 
 const SERVICE_LINKS: Array<{ label: string; href?: string }> = [
-  { label: "Ассистент", href: "/chat" },
+  { label: "Ассистент", href: MINIAPP_CHAT_URL },
   { label: "Сканер упаковки", href: "/preview/scanner-soon" },
   { label: "БГ продукты", href: "/preview/products-soon" },
   { label: "База знаний", href: "/preview/knowledge-soon" },

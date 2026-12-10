@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { siteTheme } from "./theme";
+import { MINIAPP_CHAT_URL } from "./miniappLinks";
 
 // Eighth (final) screen of the hero C page — not a new route. Closing CTA
 // below the seventh (FAQ) screen. Built from a visual reference
@@ -11,10 +12,11 @@ import { siteTheme } from "./theme";
 // carried over; the variant switcher, Tweak, and the "В рабочей версии
 // здесь откроется…" feedback paragraph were all deliberately dropped.
 //
-// Both actions reuse the hero's own existing preview routes rather than any
-// new mechanism: "Проверить продукт" → /preview/scanner-soon (stub),
-// "Спросить ассистента" → /chat (real chat UI). No request, signup, or
-// trial-limit copy is wired or implied.
+// "Проверить продукт" stays on the hero's own preview stub
+// (/preview/scanner-soon) — the scanner isn't built anywhere yet. "Спросить
+// ассистента" points at the real, already-deployed miniapp (see
+// miniappLinks.ts), not a stub. No request, signup, or trial-limit copy is
+// wired or implied.
 
 export function FinalCtaSection() {
   return (
@@ -140,7 +142,7 @@ export function FinalCtaSection() {
               Проверить продукт
               <ArrowUpRightIcon />
             </Link>
-            <Link href="/chat" className="final-cta-secondary">
+            <Link href={MINIAPP_CHAT_URL} className="final-cta-secondary">
               Спросить ассистента
             </Link>
           </div>

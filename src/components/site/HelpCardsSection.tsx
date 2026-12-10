@@ -3,11 +3,14 @@ import { HelpCard } from "./HelpCard";
 import { ScanCardVisual } from "./ScanCardVisual";
 import { AssistCardVisual } from "./AssistCardVisual";
 import { LearnCardVisual } from "./LearnCardVisual";
+import { MINIAPP_CHAT_URL } from "./miniappLinks";
 
 // Second screen of the hero C page — not a separate route. Three equal-height
 // tiles, bottom-aligned actions, pale cream/lavender/blue tones from the
 // shared palette. Responsive rules are scoped under .help-cards-root so they
-// can't leak into other pages.
+// can't leak into other pages. The assistant tile's action points at the
+// real, already-deployed miniapp (see miniappLinks.ts); scanner/knowledge
+// base stay on their local preview stubs.
 export function HelpCardsSection() {
   return (
     <section className="help-cards-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
@@ -73,7 +76,7 @@ export function HelpCardsSection() {
           title={<>«Не понимаю,<br />с чего начать»</>}
           description="Подготовить вопросы врачу, разобраться в терминах и организации питания."
           actionLabel="Спросить ассистента"
-          actionHref="/chat"
+          actionHref={MINIAPP_CHAT_URL}
           visual={<AssistCardVisual />}
         />
         <HelpCard
