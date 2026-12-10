@@ -7,6 +7,7 @@ import { AnswerFoundationsSection } from "@/components/site/AnswerFoundationsSec
 import { ProductCatalogSection } from "@/components/site/ProductCatalogSection";
 import { FaqSection } from "@/components/site/FaqSection";
 import { FinalCtaSection } from "@/components/site/FinalCtaSection";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { siteTheme } from "@/components/site/theme";
 
 export const metadata = { title: "Offgluten — Hero C (превью)" };
@@ -23,6 +24,7 @@ export default function HeroCPreview() {
       <ProductCatalogSection />
       <FaqSection />
       <FinalCtaSection />
+      <SiteFooter />
     </div>
   );
 }
