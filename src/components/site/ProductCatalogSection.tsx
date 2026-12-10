@@ -177,6 +177,19 @@ export function ProductCatalogSection() {
           background: #9d9381;
           flex: none;
         }
+        .product-license-status--confirmed {
+          background: #e3f3e8;
+          color: #2f6e46;
+        }
+        .product-license-status--confirmed::before {
+          background: #3fa86a;
+        }
+        .product-wheat-mark {
+          width: 22px;
+          height: 22px;
+          flex: none;
+          display: block;
+        }
         .product-fact a {
           display: inline-block;
           color: #626b55;
@@ -284,11 +297,23 @@ function ProductCard({
 
           <section className="product-fact" aria-label="Безглютеновая маркировка">
             <div className="product-fact-heading">
-              <WheatOffIcon />
+              <img className="product-wheat-mark" src="/brand/marks/wheat-off-mark.png" alt="" width={22} height={22} />
               <span>«Перечёркнутый колос»</span>
             </div>
-            <span className="product-license-status">Лицензия не проверена</span>
-            <p>Знак указан на упаковке. Актуальность лицензии для этой позиции не подтверждена.</p>
+            {product.marking.verified ? (
+              <>
+                <span className="product-license-status product-license-status--confirmed">Маркировка подтверждена</span>
+                <p>Знак указан на упаковке; производитель представлен в каталоге лицензирования.</p>
+                <a href={product.marking.directoryUrl} target="_blank" rel="noopener noreferrer">
+                  {product.marking.directoryLabel}
+                </a>
+              </>
+            ) : (
+              <>
+                <span className="product-license-status">Лицензия не проверена</span>
+                <p>{product.marking.reason}</p>
+              </>
+            )}
           </section>
 
           <section className="product-fact" aria-label="Дополнительные ограничения">
@@ -327,21 +352,6 @@ function ListIcon() {
       <line x1="3" y1="6" x2="3.01" y2="6" />
       <line x1="3" y1="12" x2="3.01" y2="12" />
       <line x1="3" y1="18" x2="3.01" y2="18" />
-    </svg>
-  );
-}
-
-function WheatOffIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v14" />
-      <path d="M9 6c1 1 2 1 3 0" />
-      <path d="M9 9.5c1 1 2 1 3 0" />
-      <path d="M9 13c1 1 2 1 3 0" />
-      <path d="M15 6c-1 1-2 1-3 0" />
-      <path d="M15 9.5c-1 1-2 1-3 0" />
-      <path d="M9 20a3 3 0 0 1 3-3 3 3 0 0 1 3 3" />
-      <line x1="3" y1="3" x2="21" y2="21" />
     </svg>
   );
 }
