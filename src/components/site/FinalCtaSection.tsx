@@ -21,7 +21,7 @@ export function FinalCtaSection() {
     <section className="final-cta-root" style={{ maxWidth: 1360, margin: "0 auto" }}>
       <style>{`
         .final-cta-root { padding: 0 64px 96px; }
-        .final-cta-inner { width: 100%; max-width: 1080px; margin-inline: auto; }
+        .final-cta-inner { width: 100%; }
 
         .final-cta-surface {
           position: relative;
