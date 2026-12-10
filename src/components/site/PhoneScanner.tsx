@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { ProductPackage } from "./ProductPackage";
+import { MINIAPP_CHAT_URL } from "./miniappLinks";
 
 // "Scanner" hero composition (variant C, per docs/design/hero-scanner-handoff.md).
 // A compact, slightly tilted phone with the package inside a scan frame,
 // a neutral marker panel (color is supplemental, never a safety verdict),
 // and one upright assistant card with the approved copy. No extra floating
-// cards, halos, or a second dialogue panel.
+// cards, halos, or a second dialogue panel. The card's "Обсудить с
+// ассистентом" button is a real link (not a demo toggle), so it points at
+// the real, already-deployed miniapp (see miniappLinks.ts) — same as every
+// other genuine assistant link on this page.
 
 type Marker = {
   label: string;
@@ -232,7 +236,7 @@ export function PhoneScanner() {
         </p>
 
         <Link
-          href="/chat"
+          href={MINIAPP_CHAT_URL}
           style={{
             display: "block",
             textAlign: "center",
