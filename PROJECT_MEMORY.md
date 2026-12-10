@@ -5,6 +5,16 @@ Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
 
+## Miniapp latency/behavior audit — 2026-12-10
+
+- Run by a separate agent (not this checkout), 17:13–17:22 MSK, against the live app `https://offgluten-ai-app.vercel.app` logged in as a real beta user. 24 requests total: 18 a repeatable 6-scenario×3 text matrix, 5 image uploads, 1 new-chat isolation check. Full evidence (browser timings, matched n8n executions, raw JSON) kept outside this repo at `/Users/paulhead/.codex/.chatgpt-projects/g-p-691f0fadbd548191a5c8717a313412ce/work/miniapp-audit-2026-12-10/`; this entry is a summary, not a copy of the raw data.
+- **Headline conclusion: current data does not justify a full move off n8n for speed.** Median full-response time for the 12 substantive text answers was 5.98s (max 11.00s); off-topic/short rejections were ~1.5s. Latency breakdown: n8n's own retrieval step is fast (0.38–0.94s median across scenarios) and the AI Agent/OpenAI call dominates (1.67–3.57s median). n8n's own orchestration overhead beyond retrieval+AI Agent measured only ~132ms median (max 238ms) across the 12 text scenarios — i.e., **removing n8n itself would save roughly that much, not the multi-second totals.** Separately, there's an unexplained 1.7–3.2s median gap between browser-measured time and n8n's own workflow duration (present even on a ~51ms-internal off-topic rejection) that cannot be attributed to Vercel, Supabase, or n8n specifically from this data alone — needs per-stage instrumentation (auth/profile/memory/app response) before it can be assigned.
+- Method carries real caveats, stated by the agent itself: n=1–3 per scenario (no reliable p95), full-JSON-received time not true time-to-first-token/render, the baseline scenario accidentally reused one browser session so isn't fully comparable to the others, and no full medical-accuracy review was performed — treat the numbers as a first directional read, not a load-test or correctness audit.
+- Three new findings promoted to "Known bugs and risks" above: the new-chat session-isolation bug (real cross-conversation data leak via a stale `session_id`, highest priority), all-`weak` retrieval quality on every response that returned the field despite confident-sounding answers, and a wrong user-facing message when a non-medical image reaches the medical extractor. The existing short-prompt misclassification bug (`Льготы в России`) was independently reproduced (3/3 `non_domain`).
+- Confirmed clean: trial usage unaffected (beta user, `trial_messages_used` stayed at 3 before/after — no quota consumed by the test), long-term memory updated normally with no fabricated test values (`130`/`250`/`6.0`) found in stored summary/facts metadata (metadata-only check, not a full memory-content dump), empty/unreadable test images did not cause fabricated values, no production code/workflow/config/tier/permissions were changed by the test.
+- Agent's recommended next order: (1) fix new-chat session isolation first, (2) investigate weak retrieval + overconfident phrasing, (3) fix messaging for non-medical/unreadable attachments and short on-topic clarifying questions — design a real scanner separately rather than treating chat image upload as one, (4) add a correlation ID plus stage-level timing (auth/profile/memory/n8n-wait/app-response) on the app server before drawing further latency conclusions, (5) re-run the same matrix and only then compare against a small in-house backend prototype using the same model/retrieval/scenarios. Full n8n migration remains undecided; non-speed reasons to migrate (manageability, testability, architecture) are explicitly called out as a separate evaluation from this speed-focused audit.
+- **No code, docs, or deployment were changed in this checkout as a result of this audit** — this entry is informational pending the user's decision on what to prioritize next (see `project_n8n_migration_eval` in local agent memory for the longer-running cross-session thread on this decision).
+
 ## Hero-c wired to the real miniapp (temporary bridge) — 2026-12-10
 
 - **This is a temporary link from the static preview to the separately-deployed live miniapp, not a merge.** The preview's own backend, n8n, auth, and trial limits were not touched, and no API was added to the static export — see "confirmed repository state" note below. A full cross-check of AI answers through this path, latency measurements, and any decision about moving n8n are explicitly **out of scope** and remain a separate next task.
@@ -241,7 +251,7 @@ Priority order:
 
 ## Known bugs and risks
 
-- Short valid prompts such as `Льготы в России` and `Сопутствующие болезни` may be rejected by strict query classification.
+- Short valid prompts such as `Льготы в России` and `Сопутствующие болезни` may be rejected by strict query classification. **Independently reproduced 2026-12-10** (see "Miniapp latency/behavior audit" below) — "Льготы в России" classified `non_domain` 3/3 times.
 - Email confirmation may still show a stale/invalid-link message after successful confirmation.
 - `/forgot-password` may still be placeholder-level and needs live verification.
 - Long-running chat requests have historically produced temporary errors; latency/reliability needs monitoring.
@@ -250,6 +260,10 @@ Priority order:
 - Retrieval domain/region filtering is not confirmed end-to-end.
 - Visible citation/Markdown cleanup may still need refinement.
 - Uploaded medical documents must never be silently promoted into durable user memory.
+- **New-chat session isolation bug (found 2026-12-10, real privacy/memory risk, highest-priority fix):** clicking "Новый чат" clears the visible UI but keeps the same `session_id`; n8n's active Simple Memory node is keyed on that `session_id`, so the assistant reproduced a fabricated lab value from a prior test conversation after the user had started a "new" chat. A new chat must issue a new session key; long-term profile memory must NOT be deleted in the process (those are separate, intentionally-persistent stores).
+- **All measured `retrieval.quality` values came back `weak`** (15/15 responses where the field was returned — 12 topical text answers + 3 lab-analysis answers), yet answers were often phrased confidently/categorically despite that. Needs investigation: actual retrieval scores, thresholds, corpus coverage, and whether the cautious-answer logic correctly downgrades confidence when retrieval is weak. A `weak` label by itself does not prove a medical error occurred — no full medical-accuracy review was performed.
+- A clearly non-medical test image routed to the medical extractor was correctly flagged as non-medical, but the UI then told the user to retake the photo more clearly — a wrong response for that case. There is no real product-scanner feature yet; uploading an image to chat is not a stand-in for one.
+- No message-history persistence across a page reload (the UI itself honestly discloses this — not a silent bug) and no visible logout control was found on the checked chat screen.
 
 ## Medical safety invariants
 
