@@ -1,9 +1,52 @@
 # Offgluten project memory
 
-Last updated: 2026-12-10
+Last updated: 2026-12-17
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
+
+## Package A — implemented and verified locally, NOT deployed — 2026-12-17
+
+**Status: code complete on a dedicated branch, all local checks pass. No deployment, no Vercel env changes, no n8n changes, no paid calls. Packages B–G untouched.** Branch `fix/package-a-memory-update-auth`, created off the agreed-plan state (`feat/site-hero-preview` @ `60e6f7c`). HEAD at completion of this iteration: `a59d5b1547ab30e45619dc5073d42f385543cff7`.
+
+**Files changed:**
+- `src/app/api/internal/memory-update/route.ts` — auth guard added as the very first thing `POST` does, before body parsing/Supabase/n8n.
+- `src/app/api/chat/route.ts` — trigger block simplified to call the new `triggerMemoryUpdate()`; origin now taken from `req.nextUrl.origin` instead of `req.url`.
+- `src/lib/chat/internalAuth.ts` (new) — `isAuthorizedInternalCall()` (timing-safe, fail-closed), `isMemoryUpdateDisabled()` (independent kill-switch check), `INTERNAL_MEMORY_UPDATE_SECRET_HEADER` constant.
+- `src/lib/chat/memoryUpdateTrigger.ts` (new) — the sender-side trigger logic, extracted into its own directly-testable function (dependency-injectable `fetch`/secret/disabled for tests only; production uses real env + global fetch by default).
+- `tests/package-a.test.ts`, `tests/register.cjs`, `tests/fakes/supabase-service.cjs`, `tsconfig.test.json` (new) — see test design below.
+- `.env.local.example` — documents the two new server-only variables and their exact semantics.
+- `.gitignore` — excludes `.test-build/`.
+- `package.json` — adds the `test:package-a` script.
+
+**Exact behavior (this is the implementation, not a plan):**
+- `INTERNAL_MEMORY_UPDATE_SECRET` missing or empty → `/api/internal/memory-update` returns `401` for **every** request, regardless of header (including an empty header) — fails closed, checked as its own condition before any header comparison happens.
+- Header missing, empty, or not matching the configured secret (constant-time compare) → `401`. No Supabase call, no n8n call occurs first — the guard is the first line of the handler.
+- `MEMORY_UPDATE_DISABLED=true` → `/api/chat` skips firing the trigger entirely (no network call), logs that it skipped, and does **not** reset the answered-counter (the counter is only ever reset inside `memory-update/route.ts` after a successful write, so not calling it already preserves the accumulated due-for-update state — verified, not just reasoned about). The endpoint's own secret check is completely unaware of this flag — confirmed by a test that sets `MEMORY_UPDATE_DISABLED=true` and still gets `401` for an unauthorized direct call to the endpoint.
+- `INTERNAL_MEMORY_UPDATE_SECRET` unset on the sender side → `/api/chat` skips firing the trigger (doesn't send a call the endpoint is guaranteed to reject) rather than erroring.
+- A failing/rejecting/timing-out trigger call never throws out of `/api/chat` — verified directly (injected fetch that rejects, and one that resolves non-ok; `triggerMemoryUpdate` resolves cleanly either way).
+
+**Checks performed (all local):**
+- `npx tsc --noEmit -p tsconfig.json` — clean.
+- `npm run build` (full Next.js production build) — clean, no route/size regressions.
+- `npm run lint` — clean (one pre-existing, unrelated warning on `ProductCatalogSection.tsx`'s `<img>` usage).
+- `npm run test:package-a` — **22/22 assertions pass.** No test framework added; compiles via the already-installed `tsc` to a gitignored `.test-build/`, resolves the `@/*` alias at runtime via a small CommonJS `Module._resolveFilename` patch (`tests/register.cjs` — simpler than the ESM `module.register()` loader hook originally sketched in the proposed plan, and avoids any Node-version-sensitive experimental API; this project's `tsconfig.json` targets `module:"esnext"`/`moduleResolution:"bundler"` with `noEmit:true` for Next's own pipeline, so the test suite uses its own `tsconfig.test.json` with `module:"commonjs"` instead — tsc never rewrites path-alias specifiers either way, which is why the resolution patch is needed regardless of target module format). `@/lib/supabase/service` is substituted with an in-memory fake (`tests/fakes/supabase-service.cjs`); the n8n call is faked via a `globalThis.fetch` monkey-patch, restored after. Confirmed independently that a deliberately-wrong assertion against the real compiled module does exit non-zero (manual check during this session, not committed).
+- Manually verified (via code reading, not just the test suite) that neither `INTERNAL_MEMORY_UPDATE_SECRET` nor `MEMORY_UPDATE_DISABLED` nor the header name string appear anywhere under the built `.next/static` client bundle — `grep` came back empty. Both variables are read only in server-only route files and were never prefixed `NEXT_PUBLIC_`, so Next.js excludes them from client code by construction; the `grep` is a direct confirmation, not just an inference.
+- No secret value was ever set to anything beyond test placeholders (`"s3cr3t"`) during this session; no real `INTERNAL_MEMORY_UPDATE_SECRET` exists yet anywhere (local `.env.local` or Vercel) — see deployment checklist below.
+
+**What this iteration deliberately did NOT do (matches the agreed Package A acceptance criteria's remaining items, and the task's own boundaries):**
+- No deployment of any kind; no Vercel environment variables were set or changed.
+- No n8n changes (Package B — protecting the n8n webhooks themselves — is separate, not started).
+- No live/real internal call was made end-to-end against a deployed instance (acceptance criterion 7's "after deploy, confirm one real call succeeds" is inherently a deployment-time step).
+- Packages C–G untouched.
+- The branch has **not been pushed** — per this iteration's explicit instruction to first establish whether pushing this repo auto-triggers a Vercel deployment before pushing a branch that isn't meant to deploy yet. Not yet determined in this session; treat as an open question before the next push of this branch (see "Remaining limitations" below).
+
+**Deployment checklist (for the separate, later rollout stage — not executed now):**
+1. Determine whether pushing this branch to GitHub triggers an automatic Vercel deployment (preview or otherwise) before pushing it, given this repo's Vercel GitHub integration. If it does, decide whether a preview deployment of this branch is acceptable (it would run with `INTERNAL_MEMORY_UPDATE_SECRET` unset, which fails closed and safely disables memory updates — not a security regression — but would need the secret set in that preview environment to actually smoke-test the authorized path).
+2. Generate a real secret (e.g. `openssl rand -hex 32`) and set `INTERNAL_MEMORY_UPDATE_SECRET` in Vercel for the target environment, **before** promoting/activating the release that enforces it (per Package A's acceptance criterion 7) — otherwise every real memory-update attempt will correctly-but-disruptively start failing closed.
+3. After deploy, confirm one real, observed internal memory-update call succeeds end-to-end in production (not just that the synthetic test suite passed) — e.g. by watching logs across a real conversation that crosses the 5-answered-message threshold for a paid/beta test account.
+4. `MEMORY_UPDATE_DISABLED` is not set by default; only set it to the exact string `true` if an incident requires turning memory updates off. Setting it does **not** reopen `/api/internal/memory-update` — the endpoint keeps rejecting unauthenticated calls regardless. Unset it (or set any other value) to resume normal behavior; no data is lost in between (the due-for-update counter is preserved, not reset).
+5. This commit does not touch n8n — Package B (protecting the two n8n webhooks with the same shared-secret pattern) remains separate future work, needed before the *n8n side* of the memory-update path is considered protected end-to-end; right now only the app-side endpoint is protected.
 
 ## Assistant quality / n8n fix plan — PROPOSED, 2026-12-10 (no implementation started)
 
