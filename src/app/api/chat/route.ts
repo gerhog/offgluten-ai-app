@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkChatAccess, incrementTrialUsage } from "@/lib/chat/access";
 import { loadUserMemoryForChat, incrementAnsweredCounter } from "@/lib/chat/memory";
+import { triggerMemoryUpdate } from "@/lib/chat/memoryUpdateTrigger";
 import {
   validatePendingAttachment,
   confirmAttachment,
@@ -224,30 +225,15 @@ export async function POST(req: NextRequest) {
         (typeof n8n.message === "string" ? n8n.message : "");
 
       if (lastAnswer.trim()) {
-        const internalUrl = new URL("/api/internal/memory-update", req.url).href;
-        // Awaited so Vercel doesn't kill the request before it reaches /api/internal/memory-update.
-        // Adds latency only on trigger messages (every ~5 answered turns).
-        try {
-          const triggerRes = await fetch(internalUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              user_id: access.profile.id,
-              last_user_message: message,
-              last_assistant_answer: lastAnswer.trim(),
-              recent_turns: recentTurns,
-            }),
-            // Cap wait time so a slow memory-update pipeline doesn't block the chat response.
-            // Memory counter is not reset on timeout — the trigger will retry on the next turn.
-            signal: AbortSignal.timeout(20000),
-          });
-          if (!triggerRes.ok) {
-            console.error("[chat] memory-update trigger HTTP error:", triggerRes.status);
-          }
-        } catch (e) {
-          const isTimeout = e instanceof Error && e.name === "AbortError";
-          console.error("[chat] memory-update trigger failed:", isTimeout ? "timeout (20s)" : e);
-        }
+        // Never throws — a failed/skipped/disabled trigger must never affect
+        // the chat response below. See triggerMemoryUpdate for the
+        // kill-switch and missing-secret guards.
+        await triggerMemoryUpdate(req.nextUrl.origin, {
+          user_id: access.profile.id,
+          last_user_message: message,
+          last_assistant_answer: lastAnswer.trim(),
+          recent_turns: recentTurns,
+        });
       }
     }
   }

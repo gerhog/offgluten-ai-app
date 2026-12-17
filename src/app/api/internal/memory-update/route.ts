@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { INTERNAL_MEMORY_UPDATE_SECRET_HEADER, isAuthorizedInternalCall } from "@/lib/chat/internalAuth";
 import type { MemoryFact } from "@/types/supabase";
 
 export const maxDuration = 60;
@@ -92,10 +93,23 @@ function validateN8nResponse(
 }
 
 // POST /api/internal/memory-update
-// Internal endpoint — called fire-and-forget by /api/chat when a memory update is due.
+// Internal endpoint — called by /api/chat when a memory update is due.
 // Uses service role client (bypasses RLS) because this is a server-to-server call
 // with no user session cookies. Errors here must never affect the chat response.
+//
+// This endpoint has no session cookie to check (server-to-server, no browser
+// involved) — the shared secret in INTERNAL_MEMORY_UPDATE_SECRET_HEADER is the
+// only gate, and it is checked before anything else: before the body is
+// parsed, before Supabase is touched, before n8n is called. See
+// isAuthorizedInternalCall for the fail-closed behavior when the secret
+// itself isn't configured.
 export async function POST(req: NextRequest) {
+  // 0. Authenticate the caller first — no other work happens before this.
+  if (!isAuthorizedInternalCall(req.headers.get(INTERNAL_MEMORY_UPDATE_SECRET_HEADER))) {
+    console.error("[memory-update] rejected: missing or invalid internal auth header");
+    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  }
+
   // 1. Parse request body
   let userId: string;
   let lastUserMessage: string;

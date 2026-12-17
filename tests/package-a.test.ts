@@ -1,0 +1,309 @@
+// Package A test suite — no test framework, no new dependency. Run via the
+// documented npm script (see package.json), which compiles this file with
+// tsc and runs the result with plain `node -r ./tests/register.cjs`.
+// register.cjs makes "@/..." imports resolve and substitutes
+// @/lib/supabase/service with an in-memory fake — no real Supabase project
+// or network call is ever reached. Any assertion failure throws, which
+// surfaces as an uncaught exception and a non-zero exit code.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { NextRequest } from "next/server";
+import { isAuthorizedInternalCall, isMemoryUpdateDisabled } from "@/lib/chat/internalAuth";
+import { triggerMemoryUpdate } from "@/lib/chat/memoryUpdateTrigger";
+import { POST } from "@/app/api/internal/memory-update/route";
+
+// Required via an absolute path (not a relative one) because this file is
+// compiled into .test-build/tests/, while tests/fakes/ is not compiled —
+// relative-from-compiled-output would point at the wrong place.
+const { __getLastFakeClient } = require(
+  path.join(process.cwd(), "tests", "fakes", "supabase-service.cjs")
+) as { __getLastFakeClient: () => { calls: Record<string, Array<{ op: string }>> } | null };
+
+const SECRET_HEADER = "x-offgluten-internal-key";
+
+// Temporarily sets/unsets env vars for the duration of fn, then restores the
+// previous values exactly (including "was unset").
+async function withEnv(vars: Record<string, string | undefined>, fn: () => unknown): Promise<void> {
+  const prev: Record<string, string | undefined> = {};
+  for (const k of Object.keys(vars)) {
+    prev[k] = process.env[k];
+    if (vars[k] === undefined) delete process.env[k];
+    else process.env[k] = vars[k];
+  }
+  try {
+    await fn();
+  } finally {
+    for (const k of Object.keys(prev)) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+  }
+}
+
+let passed = 0;
+async function test(name: string, fn: () => unknown): Promise<void> {
+  await fn();
+  passed++;
+  console.log(`  ok - ${name}`);
+}
+
+const VALID_BODY = {
+  user_id: "user-123",
+  last_user_message: "Можно ли есть овёс?",
+  last_assistant_answer: "Зависит от сорта и перекрёстного загрязнения...",
+  recent_turns: [],
+};
+
+function makeRequest(opts: { header?: string; body?: unknown; rawBody?: string }): NextRequest {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (opts.header !== undefined) headers[SECRET_HEADER] = opts.header;
+  const body = opts.rawBody !== undefined ? opts.rawBody : JSON.stringify(opts.body ?? {});
+  return new NextRequest("http://localhost/api/internal/memory-update", {
+    method: "POST",
+    headers,
+    body,
+  });
+}
+
+async function main(): Promise<void> {
+  console.log("=== internalAuth.isAuthorizedInternalCall ===");
+
+  await test("rejects a missing header when the secret is configured", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, () => {
+      assert.equal(isAuthorizedInternalCall(null), false);
+    })
+  );
+
+  await test("rejects an empty-string header when the secret is configured", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, () => {
+      assert.equal(isAuthorizedInternalCall(""), false);
+    })
+  );
+
+  await test("rejects a wrong header value of the same length as the secret", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, () => {
+      assert.equal(isAuthorizedInternalCall("wr0ng1"), false); // also 6 chars
+    })
+  );
+
+  await test("rejects a wrong header value of a different length than the secret", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, () => {
+      assert.equal(isAuthorizedInternalCall("short"), false);
+      assert.equal(isAuthorizedInternalCall("a-much-longer-wrong-value"), false);
+    })
+  );
+
+  await test("accepts the exact correct header value", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, () => {
+      assert.equal(isAuthorizedInternalCall("s3cr3t"), true);
+    })
+  );
+
+  await test("rejects everything when the secret is unset, including an empty header", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: undefined }, () => {
+      assert.equal(isAuthorizedInternalCall(null), false);
+      assert.equal(isAuthorizedInternalCall(""), false);
+      assert.equal(isAuthorizedInternalCall("anything"), false);
+    })
+  );
+
+  await test("rejects everything when the secret is an empty string, including an empty header", () =>
+    withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "" }, () => {
+      assert.equal(isAuthorizedInternalCall(null), false);
+      assert.equal(isAuthorizedInternalCall(""), false);
+      assert.equal(isAuthorizedInternalCall("anything"), false);
+    })
+  );
+
+  console.log("=== internalAuth.isMemoryUpdateDisabled ===");
+
+  await test('is true only for the exact string "true"', () =>
+    withEnv({ MEMORY_UPDATE_DISABLED: "true" }, () => {
+      assert.equal(isMemoryUpdateDisabled(), true);
+    })
+  );
+
+  await test("is false when unset or set to any other value", async () => {
+    await withEnv({ MEMORY_UPDATE_DISABLED: undefined }, () => {
+      assert.equal(isMemoryUpdateDisabled(), false);
+    });
+    await withEnv({ MEMORY_UPDATE_DISABLED: "TRUE" }, () => {
+      assert.equal(isMemoryUpdateDisabled(), false);
+    });
+    await withEnv({ MEMORY_UPDATE_DISABLED: "1" }, () => {
+      assert.equal(isMemoryUpdateDisabled(), false);
+    });
+    await withEnv({ MEMORY_UPDATE_DISABLED: "false" }, () => {
+      assert.equal(isMemoryUpdateDisabled(), false);
+    });
+  });
+
+  console.log("=== triggerMemoryUpdate (the exact function /api/chat calls) ===");
+
+  await test("skips the call entirely when disabled", async () => {
+    let called = false;
+    const fakeFetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    await triggerMemoryUpdate("http://localhost", VALID_BODY, {
+      disabled: true,
+      internalSecret: "s3cr3t",
+      fetchFn: fakeFetch,
+    });
+    assert.equal(called, false);
+  });
+
+  await test("skips the call entirely when the secret is missing", async () => {
+    let called = false;
+    const fakeFetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    await triggerMemoryUpdate("http://localhost", VALID_BODY, {
+      disabled: false,
+      internalSecret: undefined,
+      fetchFn: fakeFetch,
+    });
+    assert.equal(called, false);
+  });
+
+  await test("sends the secret header and the expected URL + body when enabled and configured", async () => {
+    let capturedUrl: string | undefined;
+    let capturedHeaders: Record<string, string> | undefined;
+    let capturedBody: string | undefined;
+    const fakeFetch = (async (url: unknown, init: RequestInit = {}) => {
+      capturedUrl = String(url);
+      capturedHeaders = init.headers as Record<string, string>;
+      capturedBody = init.body as string;
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+
+    await triggerMemoryUpdate("http://localhost:3000", VALID_BODY, {
+      disabled: false,
+      internalSecret: "s3cr3t",
+      fetchFn: fakeFetch,
+    });
+
+    assert.equal(capturedUrl, "http://localhost:3000/api/internal/memory-update");
+    assert.equal(capturedHeaders?.[SECRET_HEADER], "s3cr3t");
+    assert.deepEqual(JSON.parse(capturedBody ?? "{}"), VALID_BODY);
+  });
+
+  await test("never throws when the injected fetch rejects (simulated network failure)", async () => {
+    const fakeFetch = (async () => {
+      throw new Error("simulated network failure");
+    }) as typeof fetch;
+    await assert.doesNotReject(
+      triggerMemoryUpdate("http://localhost", VALID_BODY, {
+        disabled: false,
+        internalSecret: "s3cr3t",
+        fetchFn: fakeFetch,
+      })
+    );
+  });
+
+  await test("never throws when the injected fetch resolves with a non-ok status", async () => {
+    const fakeFetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
+    await assert.doesNotReject(
+      triggerMemoryUpdate("http://localhost", VALID_BODY, {
+        disabled: false,
+        internalSecret: "s3cr3t",
+        fetchFn: fakeFetch,
+      })
+    );
+  });
+
+  console.log("=== POST /api/internal/memory-update (real route handler; Supabase + n8n fetch faked) ===");
+
+  const realFetch = globalThis.fetch;
+  let n8nFetchCalls: Array<{ url: string }> = [];
+  (globalThis as unknown as { fetch: typeof fetch }).fetch = (async (url: unknown) => {
+    n8nFetchCalls.push({ url: String(url) });
+    return new Response(JSON.stringify({ summary: null, facts: [] }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    await test("missing header + configured secret -> 401, zero Supabase calls, zero n8n calls", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, async () => {
+        n8nFetchCalls = [];
+        const res = await POST(makeRequest({ body: VALID_BODY }));
+        assert.equal(res.status, 401);
+        assert.equal(__getLastFakeClient(), null);
+        assert.equal(n8nFetchCalls.length, 0);
+      })
+    );
+
+    await test("empty header + configured secret -> 401", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, async () => {
+        const res = await POST(makeRequest({ header: "", body: VALID_BODY }));
+        assert.equal(res.status, 401);
+      })
+    );
+
+    await test("wrong header + configured secret -> 401", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, async () => {
+        const res = await POST(makeRequest({ header: "nope", body: VALID_BODY }));
+        assert.equal(res.status, 401);
+      })
+    );
+
+    await test("secret unset -> 401 even with a header present, and with an empty header", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: undefined }, async () => {
+        assert.equal((await POST(makeRequest({ header: "anything", body: VALID_BODY }))).status, 401);
+        assert.equal((await POST(makeRequest({ header: "", body: VALID_BODY }))).status, 401);
+      })
+    );
+
+    await test("secret set to an empty string -> 401 even with an empty header", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "" }, async () => {
+        const res = await POST(makeRequest({ header: "", body: VALID_BODY }));
+        assert.equal(res.status, 401);
+      })
+    );
+
+    await test("unauthorized request with an unparseable body still returns 401 (auth runs before body parsing)", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, async () => {
+        const res = await POST(makeRequest({ header: "wrong", rawBody: "{not valid json" }));
+        assert.equal(res.status, 401);
+      })
+    );
+
+    await test("correct header + valid body -> 200, Supabase and n8n both reached, counter reset", () =>
+      withEnv(
+        { INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t", N8N_MEMORY_UPDATE_WEBHOOK_URL: "http://n8n.test/webhook" },
+        async () => {
+          n8nFetchCalls = [];
+          const res = await POST(makeRequest({ header: "s3cr3t", body: VALID_BODY }));
+          assert.equal(res.status, 200);
+
+          const client = __getLastFakeClient();
+          assert.ok(client, "expected Supabase to have been reached for an authorized request");
+          const calls = client!.calls.user_memory ?? [];
+          assert.ok(calls.some((c) => c.op === "select.maybeSingle"));
+          assert.ok(calls.some((c) => c.op === "upsert"));
+          assert.ok(calls.some((c) => c.op === "update"));
+
+          assert.equal(n8nFetchCalls.length, 1);
+          assert.equal(n8nFetchCalls[0].url, "http://n8n.test/webhook");
+        }
+      )
+    );
+
+    await test("MEMORY_UPDATE_DISABLED=true does not weaken the endpoint's own guard", () =>
+      withEnv({ INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t", MEMORY_UPDATE_DISABLED: "true" }, async () => {
+        const res = await POST(makeRequest({ header: "wrong", body: VALID_BODY }));
+        assert.equal(res.status, 401);
+      })
+    );
+  } finally {
+    (globalThis as unknown as { fetch: typeof fetch }).fetch = realFetch;
+  }
+
+  console.log(`\n${passed} passed, 0 failed`);
+}
+
+main().catch((err) => {
+  console.error("\nFAILED:", err);
+  process.exitCode = 1;
+});

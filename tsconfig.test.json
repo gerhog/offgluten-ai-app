@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "declaration": false,
+    "isolatedModules": false,
+    "outDir": ".test-build"
+  },
+  "include": [
+    "src/lib/chat/internalAuth.ts",
+    "src/lib/chat/memoryUpdateTrigger.ts",
+    "src/app/api/internal/memory-update/route.ts",
+    "tests/package-a.test.ts"
+  ]
+}
