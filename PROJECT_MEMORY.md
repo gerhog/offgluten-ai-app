@@ -1,6 +1,6 @@
 # Offgluten project memory
 
-Last updated: 2026-12-17 (Vercel Protection Bypass support added to Package A; pre-launch domain-unification plan item recorded)
+Last updated: 2026-12-17 (Package A Preview redeploy + published-endpoint verification of the bypass-header code; pre-launch domain-unification plan item recorded)
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
@@ -118,6 +118,38 @@ This file is the persistent engineering memory for Offgluten. Read it before eve
 3. If it predates it (likely), redeploy the same branch (no code change needed beyond what's in this commit) so the new build picks up the system variable.
 4. Push this branch (separate, explicitly authorized step — triggers the redeploy) and, via `vercel curl` through the branch alias, confirm `/api/chat`'s internal call now reaches `/api/internal/memory-update` on Preview without being blocked by Vercel's own SSO wall — checked via logs/response, still with `MEMORY_UPDATE_DISABLED=true` and no real body sent (same caution as the prior iteration — Preview shares production Supabase/n8n).
 5. Only after that: proceed to the previously-documented dedicated test-account plan (synthetic data, temporary kill-switch toggle, one real exchange, verify exactly one `user_memory` row, re-disable).
+
+## Package A — Preview redeploy + published-endpoint verification (bypass-header code) — 2026-12-17 (Preview only; Production/main/n8n untouched)
+
+**Status: branch pushed, new Preview deployment READY, stable alias re-pointed to it, endpoint's own auth guard verified live via `vercel curl` for 3 of 4 planned cases. No real memory-update call, no Supabase/n8n writes, no secret values printed.** Commit range pushed: `f92716b..2b85324` (includes the Vercel Protection Bypass code/tests from the previous iteration plus its docs commit). HEAD unchanged at `2b8532447012b141bc02d3ca56f7c106432ab51c`.
+
+**Deployment:**
+- New deployment auto-triggered by the push (GitHub integration): `dpl_2hHmxdWtW2hUMjbUw4VVP6kSL6c2`, `https://offgluten-ai-7b8jy5dpo-offgluten.vercel.app`, `readyState: READY`, `meta.githubCommitSha` confirmed exactly `2b8532447012b141bc02d3ca56f7c106432ab51c` via the Vercel API (not assumed from the push output).
+- **Confirmed gotcha, consistent with the prior iteration's note:** a GitHub-triggered deployment of a branch whose stable alias was previously set *manually* (`vercel alias set`) does **not** auto-repoint that alias — checked via `GET /v4/aliases/<alias>` before touching anything: it still resolved to the old deployment (`dpl_5TUz67Lr9h2bKXS6MPb2gRs4jgyT`) after the new build went READY. Re-ran `vercel alias set offgluten-ai-7b8jy5dpo-offgluten.vercel.app <stable-alias>` and re-verified via the same API call: alias now resolves to `dpl_2hHmxdWtW2hUMjbUw4VVP6kSL6c2` — confirmed, not assumed from the CLI's own success message.
+- `INTERNAL_APP_ORIGIN` (pulled via `vercel env pull`, Config type, so its plaintext is retrievable without decrypting a Secret) equals exactly the stable alias used above — confirmed correct before relying on it.
+
+**Pre-deploy checks performed (via `vercel env ls` + `vercel env pull` + the Projects API — no secret values printed):**
+- `INTERNAL_MEMORY_UPDATE_SECRET` and `MEMORY_UPDATE_DISABLED`: confirmed present, type **Secret**, scoped to **Preview (fix/package-a-memory-update-auth)** only — matches requirement. Their actual values are **not retrievable at all** via `vercel env pull` (the CLI itself refused with "`2 Secret values cannot be pulled`" and wrote literal `[SENSITIVE]` placeholders) — this is a Vercel platform property of the "Secret" env var type, not a tooling limitation I could work around, and not something `vercel env ls`'s "Hidden" label alone proves either way. **`MEMORY_UPDATE_DISABLED`'s actual boolean value is therefore unconfirmed this iteration** (existence + correct scope is confirmed; content is not). This does not weaken the safety of this iteration's own checks below, since none of them go through `/api/chat`'s sender-side kill-switch at all — they call `/api/internal/memory-update` directly, and that endpoint's own guard doesn't consult this flag.
+- `INTERNAL_APP_ORIGIN`: Config type (plaintext retrievable), confirmed scoped to Preview + this branch, confirmed equal to the stable branch alias — matches requirement exactly.
+- Protection Bypass for Automation: confirmed via `GET /v9/projects/{id}` that `protectionBypass` contains one entry with `scope: "automation-bypass"`, created `2026-12-17T11:40:41Z` — i.e. well before this iteration's new build. **This confirms the setting exists at the project-settings level only — per the task's own explicit caveat, this is NOT proof that `VERCEL_AUTOMATION_BYPASS_SECRET` is actually present inside the new deployment's running function.** That deeper proof (the app's own outbound call actually carrying the header successfully) is still unverified — see "Deliberately not verified" below. Not regenerated, not modified.
+
+**Safe HTTP checks against the new published deployment (via `vercel curl`, i.e. through Vercel's real edge/protection layer using my own authenticated session — not the automation-bypass secret):**
+- No internal secret header, body `{}` → `401 {"ok":false,"error":"unauthorized"}`. ✅
+- Wrong internal secret header value, body `{}` → `401 {"ok":false,"error":"unauthorized"}`. ✅
+- No internal secret header, unparseable JSON body → `401 {"ok":false,"error":"unauthorized"}` (confirms the auth guard still runs before body parsing on this exact deployed artifact). ✅
+- Correct internal secret + empty body `{}` → expected `400` validation error — **not performed**. `INTERNAL_MEMORY_UPDATE_SECRET` is a Secret-type var and its value cannot be obtained through any standard read path (see above); per this iteration's explicit instruction, it was **not regenerated** just to make this one check possible. Marked as an open/skipped check, not a failure.
+
+**Published client-bundle check (names only — explicit limitation, not a value check):** fetched the deployment's real served root page (`vercel curl .../`) plus all 5 referenced `_next/static/chunks/*.js` files and grepped all of them for `INTERNAL_MEMORY_UPDATE_SECRET`, `INTERNAL_APP_ORIGIN`, `VERCEL_AUTOMATION_BYPASS_SECRET`, `x-offgluten-internal-key`, `x-vercel-protection-bypass` — zero matches. **Limitation stated explicitly, as instructed:** this only checks for the variable/header *names*, not the actual secret *values* — because none of those real values were retrievable this iteration (see above), a true value-leak check (grepping for the literal secret string, as the original Package A review did when it still had a known test value) could not be performed. All fetched/parsed files were deleted from the local scratch directory immediately after the grep; nothing was retained.
+
+**Deliberately not verified this iteration (unchanged scope boundary):**
+- Whether the app's own outbound call from `/api/chat` to `/api/internal/memory-update` on this Preview deployment actually carries a working `x-vercel-protection-bypass` header and gets through Vercel's SSO wall — the checks above used *my own* authenticated bypass (`vercel curl`), which proves the target endpoint's own app-level guard, not the sender's behavior.
+- No real memory-update trigger was run; `/api/chat` was never called this iteration. Zero `user_memory` rows touched, zero n8n/OpenAI calls.
+- Package B and Packages C–G remain untouched. Production, `main`, and n8n workflows untouched.
+
+**Result split, exactly as required:**
+1. **Code + local tests** (41/41, prior iteration) confirm the bypass header is correctly *formed and attached* under the right conditions.
+2. **Safe HTTP checks on the published Preview endpoint** (this iteration) confirm the *target* endpoint's own authorization guard is live and correctly deployed (3 of 4 planned cases; the 4th skipped per the no-regeneration rule).
+3. **A successful real internal call and an actual memory-update write are still NOT verified** — neither this iteration nor any prior one has exercised that path end-to-end.
 
 ## Forward plan item (pre-launch, not started) — unify site + miniapp under one domain
 
