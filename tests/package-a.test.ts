@@ -523,7 +523,12 @@ async function main(): Promise<void> {
 
     await test("correct header + valid body -> 200, Supabase and n8n both reached, counter reset", () =>
       withEnv(
-        { INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t", N8N_MEMORY_UPDATE_WEBHOOK_URL: "http://n8n.test/webhook" },
+        {
+          INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t",
+          N8N_MEMORY_UPDATE_WEBHOOK_URL: "http://n8n.test/webhook",
+          // Package B: the route now also requires N8N_SHARED_SECRET before calling n8n.
+          N8N_SHARED_SECRET: "n8n-test-secret",
+        },
         async () => {
           n8nFetchCalls = [];
           const res = await POST(makeRequest({ header: "s3cr3t", body: VALID_BODY }));

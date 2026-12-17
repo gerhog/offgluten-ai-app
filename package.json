@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:package-a": "tsc -p tsconfig.test.json && node -r ./tests/register.cjs .test-build/tests/package-a.test.js"
+    "test:package-a": "tsc -p tsconfig.test.json && node -r ./tests/register.cjs .test-build/tests/package-a.test.js",
+    "test:package-b": "tsc -p tsconfig.test.json && node -r ./tests/register.cjs .test-build/tests/package-b.test.js"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

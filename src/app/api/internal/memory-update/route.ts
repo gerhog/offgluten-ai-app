@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { INTERNAL_MEMORY_UPDATE_SECRET_HEADER, isAuthorizedInternalCall } from "@/lib/chat/internalAuth";
+import { N8N_SHARED_SECRET_HEADER, resolveN8nSharedSecret, resolveN8nWebhookUrl } from "@/lib/chat/n8nAuth";
 import type { MemoryFact } from "@/types/supabase";
 
 export const maxDuration = 60;
@@ -144,10 +145,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "missing_required_fields" }, { status: 400 });
   }
 
-  // 2. Check env
-  const webhookUrl = process.env.N8N_MEMORY_UPDATE_WEBHOOK_URL;
-  if (!webhookUrl) {
-    console.error("[memory-update] N8N_MEMORY_UPDATE_WEBHOOK_URL is not set");
+  // 2. Check env — both the destination and the n8n-side shared secret must
+  // be valid before any Supabase read happens. The secret here is
+  // N8N_SHARED_SECRET (Package B), never INTERNAL_MEMORY_UPDATE_SECRET or
+  // the Vercel bypass secret — a distinct trust boundary for a distinct
+  // destination.
+  const webhookUrl = resolveN8nWebhookUrl("N8N_MEMORY_UPDATE_WEBHOOK_URL");
+  const n8nSharedSecret = resolveN8nSharedSecret();
+  if (!webhookUrl || !n8nSharedSecret) {
+    console.error("[memory-update] N8N_MEMORY_UPDATE_WEBHOOK_URL or N8N_SHARED_SECRET is not set/invalid");
     return NextResponse.json({ ok: false, error: "misconfigured" }, { status: 500 });
   }
 
@@ -168,7 +174,10 @@ export async function POST(req: NextRequest) {
   try {
     const n8nResponse = await fetch(webhookUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        [N8N_SHARED_SECRET_HEADER]: n8nSharedSecret,
+      },
       body: JSON.stringify({
         user_id: userId,
         latest_turn: {
@@ -181,6 +190,9 @@ export async function POST(req: NextRequest) {
           facts: currentFacts,
         },
       }),
+      // Never follow a redirect on a request carrying the n8n shared secret —
+      // same rationale as Package A's internal call (see memoryUpdateTrigger.ts).
+      redirect: "error",
       signal: AbortSignal.timeout(30000),
     });
 
