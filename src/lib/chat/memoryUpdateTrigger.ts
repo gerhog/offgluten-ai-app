@@ -2,6 +2,9 @@ import {
   INTERNAL_MEMORY_UPDATE_SECRET_HEADER,
   isMemoryUpdateDisabled,
   resolveInternalOrigin,
+  resolveVercelProtectionBypass,
+  VERCEL_PROTECTION_BYPASS_HEADER,
+  type VercelProtectionBypassResolution,
 } from "./internalAuth";
 
 export type MemoryUpdateTriggerPayload = {
@@ -21,6 +24,8 @@ export type MemoryUpdateTriggerDeps = {
   disabled?: boolean;
   /** Test-only override. `undefined` = use the real resolveInternalOrigin(). */
   internalOrigin?: string | null;
+  /** Test-only override. `undefined` = use the real resolveVercelProtectionBypass(). */
+  vercelProtectionBypass?: VercelProtectionBypassResolution;
 };
 
 // Fires the internal memory-update call, applying the kill-switch, the
@@ -59,8 +64,28 @@ export async function triggerMemoryUpdate(
     return;
   }
 
+  const vercelBypass = deps.vercelProtectionBypass ?? resolveVercelProtectionBypass();
+  if (vercelBypass.required && !vercelBypass.secret) {
+    // Preview is gated by Vercel's own SSO wall at the edge — without this
+    // header the request would be blocked there regardless of our own
+    // secret, so don't fire a call that's guaranteed to fail. See
+    // resolveVercelProtectionBypass for why presence can't be assumed.
+    console.error(
+      "[chat] memory-update trigger skipped: running on Vercel Preview but VERCEL_AUTOMATION_BYPASS_SECRET is not available to this deployment (configure/verify Protection Bypass for Automation for this project, then redeploy)"
+    );
+    return;
+  }
+
   const fetchFn = deps.fetchFn ?? fetch;
   const internalUrl = new URL("/api/internal/memory-update", internalOrigin).href;
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    [INTERNAL_MEMORY_UPDATE_SECRET_HEADER]: internalSecret,
+  };
+  if (vercelBypass.required && vercelBypass.secret) {
+    headers[VERCEL_PROTECTION_BYPASS_HEADER] = vercelBypass.secret;
+  }
 
   // Awaited so Vercel doesn't kill the request before it reaches
   // /api/internal/memory-update. Adds latency only on trigger messages
@@ -69,10 +94,7 @@ export async function triggerMemoryUpdate(
   try {
     const triggerRes = await fetchFn(internalUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        [INTERNAL_MEMORY_UPDATE_SECRET_HEADER]: internalSecret,
-      },
+      headers,
       body: JSON.stringify(payload),
       // Never follow a redirect on a request carrying the internal secret —
       // a 3xx response here would otherwise resend that header to whatever

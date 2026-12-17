@@ -81,3 +81,43 @@ export function resolveInternalOrigin(): string | null {
   if (!configured) return null;
   return isAllowedInternalOrigin(configured) ? configured : null;
 }
+
+// Header Vercel's own edge checks for "Protection Bypass for Automation"
+// (https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation).
+// This is about getting THROUGH Vercel's own SSO wall on protected
+// deployments — unrelated to, and layered on top of, this app's own
+// isAuthorizedInternalCall secret.
+export const VERCEL_PROTECTION_BYPASS_HEADER = "x-vercel-protection-bypass";
+
+// Result of deciding whether this environment needs the Vercel protection
+// bypass header for the internal call, and whether it's actually available.
+//   - required: false  -> not Vercel Preview; never attach the header.
+//   - required: true, secret: string  -> Preview, secret available; attach it.
+//   - required: true, secret: null    -> Preview, but the secret is NOT
+//     available to this deployment right now (see note below) — caller must
+//     skip the whole call, since Vercel's edge will block it regardless.
+export type VercelProtectionBypassResolution =
+  | { required: false }
+  | { required: true; secret: string | null };
+
+// Only Vercel Preview is gated by Vercel's own SSO for this project
+// (ssoProtection.deploymentType = "all_except_custom_domains" — Production
+// runs on the custom domain, which is exempt; local dev has no Vercel edge
+// at all). VERCEL_ENV is Vercel's own system variable for this, already
+// used by isAllowedInternalOrigin above.
+function isVercelPreview(): boolean {
+  return process.env.VERCEL_ENV === "preview";
+}
+
+// VERCEL_AUTOMATION_BYPASS_SECRET is a Vercel *system* environment variable:
+// Vercel sets it automatically into a deployment at BUILD time, but only if
+// a "Protection Bypass for Automation" secret already existed for the
+// project when that deployment was built. A secret present in project
+// settings right now does NOT mean every already-built deployment has it —
+// regenerating/creating the secret requires a redeploy before it appears
+// here. Never assume presence; always resolve and check at call time.
+export function resolveVercelProtectionBypass(): VercelProtectionBypassResolution {
+  if (!isVercelPreview()) return { required: false };
+  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  return { required: true, secret: secret || null };
+}

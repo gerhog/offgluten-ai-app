@@ -13,6 +13,7 @@ import {
   isMemoryUpdateDisabled,
   isAllowedInternalOrigin,
   resolveInternalOrigin,
+  resolveVercelProtectionBypass,
 } from "@/lib/chat/internalAuth";
 import { triggerMemoryUpdate } from "@/lib/chat/memoryUpdateTrigger";
 import { POST } from "@/app/api/internal/memory-update/route";
@@ -25,6 +26,7 @@ const { __getLastFakeClient } = require(
 ) as { __getLastFakeClient: () => { calls: Record<string, Array<{ op: string }>> } | null };
 
 const SECRET_HEADER = "x-offgluten-internal-key";
+const VERCEL_BYPASS_HEADER = "x-vercel-protection-bypass";
 
 // Temporarily sets/unsets env vars for the duration of fn, then restores the
 // previous values exactly (including "was unset").
@@ -195,6 +197,32 @@ async function main(): Promise<void> {
     });
   });
 
+  console.log("=== internalAuth.resolveVercelProtectionBypass ===");
+
+  await test("not required outside Vercel Preview, regardless of the secret", async () => {
+    await withEnv({ VERCEL_ENV: undefined, VERCEL_AUTOMATION_BYPASS_SECRET: "abc" }, () => {
+      assert.deepEqual(resolveVercelProtectionBypass(), { required: false });
+    });
+    await withEnv({ VERCEL_ENV: "production", VERCEL_AUTOMATION_BYPASS_SECRET: "abc" }, () => {
+      assert.deepEqual(resolveVercelProtectionBypass(), { required: false });
+    });
+  });
+
+  await test("required with the secret on Preview when VERCEL_AUTOMATION_BYPASS_SECRET is set", () =>
+    withEnv({ VERCEL_ENV: "preview", VERCEL_AUTOMATION_BYPASS_SECRET: "preview-bypass-abc" }, () => {
+      assert.deepEqual(resolveVercelProtectionBypass(), { required: true, secret: "preview-bypass-abc" });
+    })
+  );
+
+  await test("required but secret null on Preview when VERCEL_AUTOMATION_BYPASS_SECRET is unset or empty", async () => {
+    await withEnv({ VERCEL_ENV: "preview", VERCEL_AUTOMATION_BYPASS_SECRET: undefined }, () => {
+      assert.deepEqual(resolveVercelProtectionBypass(), { required: true, secret: null });
+    });
+    await withEnv({ VERCEL_ENV: "preview", VERCEL_AUTOMATION_BYPASS_SECRET: "" }, () => {
+      assert.deepEqual(resolveVercelProtectionBypass(), { required: true, secret: null });
+    });
+  });
+
   console.log("=== triggerMemoryUpdate (the exact function /api/chat calls) ===");
 
   await test("skips the call entirely when disabled", async () => {
@@ -293,6 +321,123 @@ async function main(): Promise<void> {
     assert.equal(capturedHeaders?.[SECRET_HEADER], "s3cr3t");
     assert.deepEqual(JSON.parse(capturedBody ?? "{}"), VALID_BODY);
     assert.equal(capturedRedirect, "error", "must not auto-follow redirects on a request carrying the secret");
+  });
+
+  console.log("=== triggerMemoryUpdate + Vercel Protection Bypass ===");
+
+  await test("Preview with the bypass secret configured sends BOTH the internal secret header and the Vercel bypass header", async () => {
+    let capturedHeaders: Record<string, string> | undefined;
+    let capturedRedirect: string | undefined;
+    const fakeFetch = (async (_url: unknown, init: RequestInit = {}) => {
+      capturedHeaders = init.headers as Record<string, string>;
+      capturedRedirect = init.redirect;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+
+    await triggerMemoryUpdate(VALID_BODY, {
+      disabled: false,
+      internalSecret: "s3cr3t",
+      internalOrigin: "https://preview.example.vercel.app",
+      vercelProtectionBypass: { required: true, secret: "preview-bypass-abc" },
+      fetchFn: fakeFetch,
+    });
+
+    assert.equal(capturedHeaders?.[SECRET_HEADER], "s3cr3t");
+    assert.equal(capturedHeaders?.[VERCEL_BYPASS_HEADER], "preview-bypass-abc");
+    assert.equal(capturedRedirect, "error", "redirect:'error' must still be set alongside the bypass header");
+  });
+
+  await test("exercises the real resolver: Production does not send the Vercel bypass header, even if the secret happens to be set", () =>
+    withEnv(
+      {
+        VERCEL_ENV: "production",
+        VERCEL_AUTOMATION_BYPASS_SECRET: "should-never-be-sent",
+        INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t",
+      },
+      async () => {
+        let capturedHeaders: Record<string, string> | undefined;
+        const fakeFetch = (async (_url: unknown, init: RequestInit = {}) => {
+          capturedHeaders = init.headers as Record<string, string>;
+          return new Response("{}", { status: 200 });
+        }) as typeof fetch;
+        // No deps.vercelProtectionBypass override -> exercises the real resolveVercelProtectionBypass().
+        await triggerMemoryUpdate(VALID_BODY, {
+          internalOrigin: "https://offgluten-ai-app.vercel.app",
+          fetchFn: fakeFetch,
+        });
+        assert.equal(capturedHeaders?.[SECRET_HEADER], "s3cr3t");
+        assert.equal(capturedHeaders?.[VERCEL_BYPASS_HEADER], undefined);
+      }
+    )
+  );
+
+  await test("exercises the real resolver: local dev (VERCEL_ENV unset) does not send the Vercel bypass header", () =>
+    withEnv(
+      { VERCEL_ENV: undefined, VERCEL_AUTOMATION_BYPASS_SECRET: undefined, INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" },
+      async () => {
+        let capturedHeaders: Record<string, string> | undefined;
+        const fakeFetch = (async (_url: unknown, init: RequestInit = {}) => {
+          capturedHeaders = init.headers as Record<string, string>;
+          return new Response("{}", { status: 200 });
+        }) as typeof fetch;
+        await triggerMemoryUpdate(VALID_BODY, {
+          internalOrigin: "http://localhost:3000",
+          fetchFn: fakeFetch,
+        });
+        assert.equal(capturedHeaders?.[SECRET_HEADER], "s3cr3t");
+        assert.equal(capturedHeaders?.[VERCEL_BYPASS_HEADER], undefined);
+      }
+    )
+  );
+
+  await test("Preview without the bypass secret available skips the call entirely — predictable, no throw, chat response unaffected", async () => {
+    let called = false;
+    const fakeFetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    await assert.doesNotReject(
+      triggerMemoryUpdate(VALID_BODY, {
+        disabled: false,
+        internalSecret: "s3cr3t",
+        internalOrigin: "https://preview.example.vercel.app",
+        vercelProtectionBypass: { required: true, secret: null }, // Preview, but secret not available to this deployment
+        fetchFn: fakeFetch,
+      })
+    );
+    assert.equal(called, false, "must not attempt a call Vercel's own edge is guaranteed to block");
+  });
+
+  await test("kill-switch still prevents any network call even when the Vercel bypass secret is available", async () => {
+    let called = false;
+    const fakeFetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    await triggerMemoryUpdate(VALID_BODY, {
+      disabled: true,
+      internalSecret: "s3cr3t",
+      internalOrigin: "https://preview.example.vercel.app",
+      vercelProtectionBypass: { required: true, secret: "preview-bypass-abc" },
+      fetchFn: fakeFetch,
+    });
+    assert.equal(called, false);
+  });
+
+  await test("an invalid/missing internal origin still prevents any network call even when the Vercel bypass secret is available", async () => {
+    let called = false;
+    const fakeFetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    await triggerMemoryUpdate(VALID_BODY, {
+      disabled: false,
+      internalSecret: "s3cr3t",
+      internalOrigin: null,
+      vercelProtectionBypass: { required: true, secret: "preview-bypass-abc" },
+      fetchFn: fakeFetch,
+    });
+    assert.equal(called, false, "the secret must never be sent when the origin is untrusted, bypass header or not");
   });
 
   await test("never throws when the injected fetch rejects (simulated network failure, incl. a redirect:'error' rejection)", async () => {
