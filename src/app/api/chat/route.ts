@@ -226,9 +226,11 @@ export async function POST(req: NextRequest) {
 
       if (lastAnswer.trim()) {
         // Never throws — a failed/skipped/disabled trigger must never affect
-        // the chat response below. See triggerMemoryUpdate for the
-        // kill-switch and missing-secret guards.
-        await triggerMemoryUpdate(req.nextUrl.origin, {
+        // the chat response below. The internal call's destination is never
+        // derived from this request (see resolveInternalOrigin) — only an
+        // explicit server-side setting, so a spoofed Host header on this
+        // very request can't redirect the internal secret anywhere.
+        await triggerMemoryUpdate({
           user_id: access.profile.id,
           last_user_message: message,
           last_assistant_answer: lastAnswer.trim(),

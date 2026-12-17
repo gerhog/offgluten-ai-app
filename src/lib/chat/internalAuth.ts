@@ -37,3 +37,47 @@ export function isAuthorizedInternalCall(headerValue: string | null): boolean {
 export function isMemoryUpdateDisabled(): boolean {
   return process.env.MEMORY_UPDATE_DISABLED === "true";
 }
+
+// Server-only, explicitly configured base origin for this app's OWN internal
+// server-to-server calls (e.g. /api/chat calling
+// /api/internal/memory-update). Deliberately NOT derived from the incoming
+// request (req.nextUrl.origin, Host header, X-Forwarded-Host, etc.) — a
+// request's apparent origin reflects whatever the caller claims, and this
+// value is used to build the destination of an OUTGOING request that
+// carries the internal secret. Trusting a request-derived value here would
+// let a spoofed Host header redirect that secret to an attacker-controlled
+// address. Must be set explicitly per environment (local dev, preview,
+// production) — see .env.local.example.
+const INTERNAL_ORIGIN_ENV_VAR = "INTERNAL_APP_ORIGIN";
+
+// True only when `value` is a syntactically valid URL that is EXACTLY a
+// bare origin (no path/query/hash/trailing slash beyond the origin itself),
+// has a non-empty hostname, and uses an allowed protocol:
+//   - "https:" is always allowed.
+//   - "http:" is allowed only when not running on Vercel at all
+//     (VERCEL_ENV unset) — i.e. local development only. Vercel's own
+//     preview and production deployments must use https.
+export function isAllowedInternalOrigin(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+
+  if (url.origin !== value) return false; // reject anything beyond a bare origin
+  if (!url.hostname) return false;
+
+  if (url.protocol === "https:") return true;
+  if (url.protocol === "http:") return !process.env.VERCEL_ENV;
+  return false;
+}
+
+// Reads and validates INTERNAL_APP_ORIGIN. Returns null when unset or
+// invalid — callers (triggerMemoryUpdate) must treat null as "skip, don't
+// guess," never as "fall back to something derived from the request."
+export function resolveInternalOrigin(): string | null {
+  const configured = process.env[INTERNAL_ORIGIN_ENV_VAR];
+  if (!configured) return null;
+  return isAllowedInternalOrigin(configured) ? configured : null;
+}

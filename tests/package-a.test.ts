@@ -8,7 +8,12 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { NextRequest } from "next/server";
-import { isAuthorizedInternalCall, isMemoryUpdateDisabled } from "@/lib/chat/internalAuth";
+import {
+  isAuthorizedInternalCall,
+  isMemoryUpdateDisabled,
+  isAllowedInternalOrigin,
+  resolveInternalOrigin,
+} from "@/lib/chat/internalAuth";
 import { triggerMemoryUpdate } from "@/lib/chat/memoryUpdateTrigger";
 import { POST } from "@/app/api/internal/memory-update/route";
 
@@ -138,6 +143,58 @@ async function main(): Promise<void> {
     });
   });
 
+  console.log("=== internalAuth.isAllowedInternalOrigin / resolveInternalOrigin ===");
+
+  await test("accepts a bare https origin unconditionally", () => {
+    assert.equal(isAllowedInternalOrigin("https://offgluten-ai-app.vercel.app"), true);
+  });
+
+  await test("accepts a bare http origin only when not running on Vercel (VERCEL_ENV unset)", async () => {
+    await withEnv({ VERCEL_ENV: undefined }, () => {
+      assert.equal(isAllowedInternalOrigin("http://localhost:3000"), true);
+    });
+    await withEnv({ VERCEL_ENV: "preview" }, () => {
+      assert.equal(isAllowedInternalOrigin("http://localhost:3000"), false);
+    });
+    await withEnv({ VERCEL_ENV: "production" }, () => {
+      assert.equal(isAllowedInternalOrigin("http://some-internal-host"), false);
+    });
+  });
+
+  await test("rejects a disallowed protocol", () => {
+    assert.equal(isAllowedInternalOrigin("ftp://example.com"), false);
+    assert.equal(isAllowedInternalOrigin("javascript:alert(1)"), false);
+  });
+
+  await test("rejects a malformed/unparseable value", () => {
+    assert.equal(isAllowedInternalOrigin("not a url at all"), false);
+    assert.equal(isAllowedInternalOrigin(""), false);
+  });
+
+  await test("rejects anything beyond a bare origin (path, trailing slash, query)", () => {
+    assert.equal(isAllowedInternalOrigin("https://example.com/"), false);
+    assert.equal(isAllowedInternalOrigin("https://example.com/some/path"), false);
+    assert.equal(isAllowedInternalOrigin("https://example.com?x=1"), false);
+  });
+
+  await test("resolveInternalOrigin returns null when INTERNAL_APP_ORIGIN is unset or invalid", async () => {
+    await withEnv({ INTERNAL_APP_ORIGIN: undefined }, () => {
+      assert.equal(resolveInternalOrigin(), null);
+    });
+    await withEnv({ INTERNAL_APP_ORIGIN: "" }, () => {
+      assert.equal(resolveInternalOrigin(), null);
+    });
+    await withEnv({ INTERNAL_APP_ORIGIN: "not-a-url", VERCEL_ENV: undefined }, () => {
+      assert.equal(resolveInternalOrigin(), null);
+    });
+  });
+
+  await test("resolveInternalOrigin returns the exact configured value when valid", async () => {
+    await withEnv({ INTERNAL_APP_ORIGIN: "https://offgluten-ai-app.vercel.app", VERCEL_ENV: "production" }, () => {
+      assert.equal(resolveInternalOrigin(), "https://offgluten-ai-app.vercel.app");
+    });
+  });
+
   console.log("=== triggerMemoryUpdate (the exact function /api/chat calls) ===");
 
   await test("skips the call entirely when disabled", async () => {
@@ -146,9 +203,10 @@ async function main(): Promise<void> {
       called = true;
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
-    await triggerMemoryUpdate("http://localhost", VALID_BODY, {
+    await triggerMemoryUpdate(VALID_BODY, {
       disabled: true,
       internalSecret: "s3cr3t",
+      internalOrigin: "http://localhost:3000",
       fetchFn: fakeFetch,
     });
     assert.equal(called, false);
@@ -160,44 +218,92 @@ async function main(): Promise<void> {
       called = true;
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
-    await triggerMemoryUpdate("http://localhost", VALID_BODY, {
+    await triggerMemoryUpdate(VALID_BODY, {
       disabled: false,
       internalSecret: undefined,
+      internalOrigin: "http://localhost:3000",
       fetchFn: fakeFetch,
     });
     assert.equal(called, false);
   });
 
-  await test("sends the secret header and the expected URL + body when enabled and configured", async () => {
+  await test("skips the call entirely when the resolved origin is null (invalid/missing address) — untrusted address never receives the secret", async () => {
+    let called = false;
+    const fakeFetch = (async () => {
+      called = true;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    await assert.doesNotReject(
+      triggerMemoryUpdate(VALID_BODY, {
+        disabled: false,
+        internalSecret: "s3cr3t",
+        internalOrigin: null, // explicit override simulating "unset or invalid"
+        fetchFn: fakeFetch,
+      })
+    );
+    assert.equal(called, false, "the secret must never be sent when the origin is untrusted");
+  });
+
+  await test("exercises the real origin-resolution path: skips via resolveInternalOrigin() reading an invalid INTERNAL_APP_ORIGIN from env (no deps override)", () =>
+    withEnv({ INTERNAL_APP_ORIGIN: "not-a-url", VERCEL_ENV: undefined, INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, async () => {
+      let called = false;
+      const fakeFetch = (async () => {
+        called = true;
+        return new Response("{}", { status: 200 });
+      }) as typeof fetch;
+      // No `internalOrigin` in deps -> falls through to the real resolveInternalOrigin().
+      await triggerMemoryUpdate(VALID_BODY, { fetchFn: fakeFetch });
+      assert.equal(called, false);
+    })
+  );
+
+  await test("exercises the real origin-resolution path: calls fetch with a valid INTERNAL_APP_ORIGIN read from env (no deps override)", () =>
+    withEnv({ INTERNAL_APP_ORIGIN: "http://localhost:4000", VERCEL_ENV: undefined, INTERNAL_MEMORY_UPDATE_SECRET: "s3cr3t" }, async () => {
+      let capturedUrl: string | undefined;
+      const fakeFetch = (async (url: unknown) => {
+        capturedUrl = String(url);
+        return new Response("{}", { status: 200 });
+      }) as typeof fetch;
+      await triggerMemoryUpdate(VALID_BODY, { fetchFn: fakeFetch });
+      assert.equal(capturedUrl, "http://localhost:4000/api/internal/memory-update");
+    })
+  );
+
+  await test("sends the secret header, expected URL/body, and redirect:'error' when enabled and configured", async () => {
     let capturedUrl: string | undefined;
     let capturedHeaders: Record<string, string> | undefined;
     let capturedBody: string | undefined;
+    let capturedRedirect: string | undefined;
     const fakeFetch = (async (url: unknown, init: RequestInit = {}) => {
       capturedUrl = String(url);
       capturedHeaders = init.headers as Record<string, string>;
       capturedBody = init.body as string;
+      capturedRedirect = init.redirect;
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as typeof fetch;
 
-    await triggerMemoryUpdate("http://localhost:3000", VALID_BODY, {
+    await triggerMemoryUpdate(VALID_BODY, {
       disabled: false,
       internalSecret: "s3cr3t",
+      internalOrigin: "http://localhost:3000",
       fetchFn: fakeFetch,
     });
 
     assert.equal(capturedUrl, "http://localhost:3000/api/internal/memory-update");
     assert.equal(capturedHeaders?.[SECRET_HEADER], "s3cr3t");
     assert.deepEqual(JSON.parse(capturedBody ?? "{}"), VALID_BODY);
+    assert.equal(capturedRedirect, "error", "must not auto-follow redirects on a request carrying the secret");
   });
 
-  await test("never throws when the injected fetch rejects (simulated network failure)", async () => {
+  await test("never throws when the injected fetch rejects (simulated network failure, incl. a redirect:'error' rejection)", async () => {
     const fakeFetch = (async () => {
-      throw new Error("simulated network failure");
+      throw new TypeError("Failed to fetch (simulated redirect rejection)");
     }) as typeof fetch;
     await assert.doesNotReject(
-      triggerMemoryUpdate("http://localhost", VALID_BODY, {
+      triggerMemoryUpdate(VALID_BODY, {
         disabled: false,
         internalSecret: "s3cr3t",
+        internalOrigin: "http://localhost:3000",
         fetchFn: fakeFetch,
       })
     );
@@ -206,9 +312,10 @@ async function main(): Promise<void> {
   await test("never throws when the injected fetch resolves with a non-ok status", async () => {
     const fakeFetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
     await assert.doesNotReject(
-      triggerMemoryUpdate("http://localhost", VALID_BODY, {
+      triggerMemoryUpdate(VALID_BODY, {
         disabled: false,
         internalSecret: "s3cr3t",
+        internalOrigin: "http://localhost:3000",
         fetchFn: fakeFetch,
       })
     );

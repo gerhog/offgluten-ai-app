@@ -1,4 +1,8 @@
-import { INTERNAL_MEMORY_UPDATE_SECRET_HEADER, isMemoryUpdateDisabled } from "./internalAuth";
+import {
+  INTERNAL_MEMORY_UPDATE_SECRET_HEADER,
+  isMemoryUpdateDisabled,
+  resolveInternalOrigin,
+} from "./internalAuth";
 
 export type MemoryUpdateTriggerPayload = {
   user_id: string;
@@ -8,23 +12,28 @@ export type MemoryUpdateTriggerPayload = {
 };
 
 // Dependency-injection seam for tests only — production callers rely on the
-// defaults (global fetch, isMemoryUpdateDisabled(), process.env).
+// defaults (global fetch, isMemoryUpdateDisabled(), resolveInternalOrigin(),
+// process.env). There is deliberately no way to pass in a request-derived
+// origin — see resolveInternalOrigin for why.
 export type MemoryUpdateTriggerDeps = {
   fetchFn?: typeof fetch;
   internalSecret?: string;
   disabled?: boolean;
+  /** Test-only override. `undefined` = use the real resolveInternalOrigin(). */
+  internalOrigin?: string | null;
 };
 
-// Fires the internal memory-update call, applying the kill-switch and the
-// misconfigured-secret guard. Never throws — a failure here must never
-// affect the chat response; callers can `await` this without a try/catch.
+// Fires the internal memory-update call, applying the kill-switch, the
+// misconfigured-secret guard, and the missing/invalid-origin guard. Never
+// throws — a failure here must never affect the chat response; callers can
+// `await` this without a try/catch.
 //
 // Because the "answered since last update" counter is only ever reset
 // inside /api/internal/memory-update after a successful write, simply
-// returning early here (disabled, or secret missing) already preserves the
-// accumulated due-for-update state with no extra bookkeeping required.
+// returning early here (disabled, secret missing, or origin missing/invalid)
+// already preserves the accumulated due-for-update state with no extra
+// bookkeeping required.
 export async function triggerMemoryUpdate(
-  originUrl: string,
   payload: MemoryUpdateTriggerPayload,
   deps: MemoryUpdateTriggerDeps = {}
 ): Promise<void> {
@@ -42,11 +51,16 @@ export async function triggerMemoryUpdate(
     return;
   }
 
+  const internalOrigin = deps.internalOrigin !== undefined ? deps.internalOrigin : resolveInternalOrigin();
+  if (!internalOrigin) {
+    // Never derived from the request — if the explicit server-side setting
+    // is missing or fails validation, skip rather than guess.
+    console.error("[chat] memory-update trigger skipped: INTERNAL_APP_ORIGIN is not set or invalid");
+    return;
+  }
+
   const fetchFn = deps.fetchFn ?? fetch;
-  // Path is a literal, origin is the caller's own trusted request origin —
-  // neither is derived from request body/query input, so this can't be
-  // redirected to an arbitrary address by untrusted data.
-  const internalUrl = new URL("/api/internal/memory-update", originUrl).href;
+  const internalUrl = new URL("/api/internal/memory-update", internalOrigin).href;
 
   // Awaited so Vercel doesn't kill the request before it reaches
   // /api/internal/memory-update. Adds latency only on trigger messages
@@ -60,6 +74,12 @@ export async function triggerMemoryUpdate(
         [INTERNAL_MEMORY_UPDATE_SECRET_HEADER]: internalSecret,
       },
       body: JSON.stringify(payload),
+      // Never follow a redirect on a request carrying the internal secret —
+      // a 3xx response here would otherwise resend that header to whatever
+      // address the Location points at, which could be a different host
+      // entirely. This turns a redirect into a thrown error instead,
+      // caught below like any other failure.
+      redirect: "error",
       // Cap wait time so a slow memory-update pipeline doesn't block the chat
       // response. Memory counter is not reset on timeout — the trigger will
       // retry on the next turn.
