@@ -1,6 +1,6 @@
 # Offgluten project memory
 
-Last updated: 2026-12-17 (Package A real end-to-end Preview test verified and rolled back: /api/chat → internal endpoint → n8n → memory write)
+Last updated: 2026-12-17 (Package B n8n webhook auth prepared and verified on protected copies, not deployed; Package C open item recorded)
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
@@ -197,6 +197,63 @@ This file is the persistent engineering memory for Offgluten. Read it before eve
 - Embedding token usage is a rough estimate, not measured — n8n's vector-store sub-node doesn't surface it.
 - No load/concurrency testing of the memory-update trigger (e.g. two qualifying answers in quick succession) has been done.
 - Packages B–G remain untouched.
+
+## Package B — n8n webhook auth: prepared and verified, NOT deployed — 2026-12-17
+
+**Status: app-side code complete and tested on a dedicated branch; protected COPIES of both n8n workflows created, verified, and deactivated. Live n8n workflows, Production Vercel, `main`, and real user data untouched.** Branch `feat/package-b-n8n-webhook-auth`, created off accepted Package A (`fix/package-a-memory-update-auth` @ `d456277`). App-side commit: `2d43597`.
+
+**Mechanism chosen:** n8n Webhook node's built-in **Header Auth** (credential type `httpHeaderAuth`), not a custom Code-node comparison — confirmed sufficient and confirmed to reject before any workflow node runs (see empirical proof below). Docs consulted: `docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/` and `docs.n8n.io/integrations/builtin/credentials/webhook/` — neither documents the exact rejection status code or whether it happens before node execution, so this was **verified empirically**, not assumed from docs (see diagnostic workflow below). No constant-time-comparison claim is made — Header Auth's internal comparison implementation was not inspected; "n8n's Header Auth" was used because it's the built-in mechanism, not because its comparison is asserted to be constant-time.
+
+**Contract:** header `X-Offgluten-Internal-Key` (same literal name as Package A's app-internal contract, by explicit task design), value = `N8N_SHARED_SECRET` (new, separate env var — never `INTERNAL_MEMORY_UPDATE_SECRET`, never the Vercel bypass secret). Same contract for both the main chat webhook and the memory-update webhook; one n8n Header Auth credential (`MWYqnmIDex1wduxY`, name "Offgluten Internal Shared Secret (Package B)") reused for both.
+
+**App-side changes (commit `2d43597`):**
+- `src/lib/chat/n8nAuth.ts` (new) — `N8N_SHARED_SECRET_HEADER`, `resolveN8nSharedSecret()`, `isAllowedN8nWebhookUrl()`, `resolveN8nWebhookUrl(envVarName)`. Same fail-closed, no-assumption pattern as Package A's `internalAuth.ts`.
+- `src/lib/chat/n8nChatCaller.ts` (new) — `callN8nChatWebhook(payload, deps)`, extracted out of `/api/chat` specifically so the header/secret/redirect behavior is unit-testable with an injected `fetch`, without building a full fake Supabase session for the rest of that route (mirrors `triggerMemoryUpdate`'s DI pattern).
+- `src/app/api/chat/route.ts` — now calls `callN8nChatWebhook`; missing/invalid secret or URL → same existing `temporary_error` shape (500 `service_misconfigured` or 503 `service_unavailable`), no new error contract introduced.
+- `src/app/api/internal/memory-update/route.ts` — env check (step 2) now also requires `N8N_SHARED_SECRET`, checked **before** the Supabase read (step 3) — a missing secret means zero Supabase calls, not just zero n8n calls. Added `[N8N_SHARED_SECRET_HEADER]` header and `redirect: "error"` to the outgoing n8n fetch (previously had neither a secret nor `redirect:"error"` on this specific call).
+- `.env.local.example` — documents `N8N_SHARED_SECRET` and the fail-closed behavior on both senders.
+- `tests/package-b.test.ts` (new, 17 passing) + one fixture fix in `tests/package-a.test.ts` (its one success-path test now also sets `N8N_SHARED_SECRET`, since that route's real precondition changed — **41/41 still pass**, confirmed as true regression coverage, not just "didn't break the file").
+
+**Local checks:** `npm run test:package-a` 41/41, `npm run test:package-b` 17/17, `npx tsc --noEmit` clean, `npm run build` clean.
+
+**Empirical proof that Header Auth rejects before any node runs (no paid chain, separate throwaway workflow):** created `ZZZ-diagnostic-header-auth-packageb` (id `Ys0Sx4fmOxrIwjmp`) — one Webhook node (Header Auth) → one static Respond-to-Webhook node, zero Supabase/OpenAI nodes. Activated, tested, deactivated same session.
+- No header / wrong header → **`403 Forbidden`, body `"Authorization data is wrong!"`** (not 401 — documented as the task allowed: record actual behavior rather than assuming a status code).
+- Correct header → `200 {"ok":true,"diagnostic":"reached"}`.
+- n8n execution list for this workflow after all three calls: **exactly one execution** (the successful one) — the two rejected calls left no execution record at all, confirming rejection happens at the webhook trigger, before the workflow engine starts.
+
+**Protected copies (verified, now deactivated):**
+- `ZZZ-Main workflow (Package B protected copy)` — id `NoUsPMgzRlfAO4F2`, webhook path `openclaw-edit-chat-packageb-test`, 38 nodes (identical to live `h724YslVLnv7QFNfQtVCT`; only the webhook node's `authentication`/`credentials` differ).
+- `ZZZ-Offgluten Memory Update (Package B protected copy)` — id `VU32rUmr2ohmhsEU`, webhook path `offgluten-memory-update-packageb-test`, 9 nodes (identical to live `GfCl6woJZWTwjFr8`).
+- Both copies reuse the exact same Supabase/OpenAI credentials as the live workflows (intentional — same logic, same retrieval project), which is exactly why only **auth-rejection** cases and **validation-rejection-with-a-correct-header** cases were sent — never a complete valid body that would reach `AI Agent`/`Call OpenAI` for real.
+- Source workflows re-fetched fresh immediately before copying (not reused from any historical export); checked `pinData: {}` and `staticData: null` on both before copying, and grepped the raw export for any decrypted-looking secret blob — none found (n8n's API never returns credential secret values, by platform design).
+
+**Verification results on the copies (via real HTTP, both workflows temporarily activated, then deactivated immediately after):**
+- No header → `403`. Wrong header → `403`. Zero executions for either case on either copy (confirmed via the executions API, baseline-checked at 0 before and after).
+- Correct header + a deliberately incomplete body (`{}` for chat; `{"user_id": "<test account>"}` for memory-update, missing `latest_turn`) → `200` with each workflow's **own existing validation** rejecting it (`Missing Message Response` / `Invalid Request Response`) — auth passed, but the request never reached a paid node. Confirmed two ways, not just "no execution": (1) each case produced **exactly one** execution, and that execution's own run-data lists only the validation-path nodes (`Chat Entry Webhook → Normalize Input → Resolve Access Policy → Route By Policy → Missing Message Response → Respond JSON` / the equivalent memory-update chain) — `AI Agent`, `Embeddings OpenAI`, `Supabase Vector Store`, and `Call OpenAI` never appear in either run's node list; (2) for the memory-update copy specifically, an independent Supabase check on the real (reserved, synthetic) test account's `user_memory.updated_at` showed **no change** before vs. after these six requests.
+- Both copies deactivated immediately after; confirmed `active:false` via the API. The live workflows were re-checked afterward and confirmed **unchanged**: both still `active:true`, both webhook nodes still show `authentication: null` (no auth added), same paths as before (`openclaw-edit-chat`, `offgluten-memory-update-draft-76962ec7`).
+
+**Secrets:** one new secret generated (`openssl rand -hex 32`) for this test contract, stored only as the n8n credential (`MWYqnmIDex1wduxY`, value never retrievable again via the API — platform behavior, not a tooling gap) and in a local, non-git, `chmod 600` scratch file. Never printed. No credential export with decrypted values was ever saved.
+
+**Reproducible instructions for the real cutover (this record substitutes for keeping raw JSON exports around):**
+1. **Secret/address setup, both sides:**
+   - Generate a **fresh production secret** (don't reuse the test value above) and set `N8N_SHARED_SECRET` in Vercel for the environments that need it (Preview for further testing, then Production).
+   - In n8n, create (or reuse the pattern of) one Header Auth credential with header name `X-Offgluten-Internal-Key` and that same production secret value.
+   - Webhook paths do **not** need to change for the real cutover — auth is added directly to the existing live paths (`openclaw-edit-chat`, `offgluten-memory-update-draft-76962ec7`), not a new path; the `*-packageb-test` paths were only for safe parallel verification and should be deleted once cutover is confirmed stable.
+2. **Verify the new protected input** exactly as this iteration did: temporarily reuse the diagnostic-workflow technique or the copy technique against a **non-live** target first if any doubt remains; missing/wrong header → `403`, zero executions; correct header + a deliberately incomplete body → `200`, one execution, validation-path-only nodes.
+3. **Cutover order (avoids any mismatched-config window):**
+   a. Deploy the app to Production with `N8N_SHARED_SECRET` set — the app now sends the header on every call, while n8n's live webhooks still have no auth requirement, so this is harmless (n8n ignores an unrecognized header).
+   b. Confirm (via n8n execution metadata or a single real monitored exchange) that the header is actually arriving — remember env vars are baked into a Vercel deployment at build time (same lesson as Package A's automation-bypass secret): a deployment built **before** `N8N_SHARED_SECRET` was set won't have it until redeployed.
+   c. Only then add the Header Auth credential to the **live** workflow webhook trigger nodes. From this instant, unauthenticated traffic is rejected — but since the app has already been sending the correct header for a verified period, this should be seamless.
+   d. Immediately send one real, monitored end-to-end exchange to confirm success in Production.
+4. **Old unprotected inputs:** there isn't a separate "old path" to disable after cutover — the live path transitions from unprotected to protected in place (step 3c). Only the test copies (`NoUsPMgzRlfAO4F2`, `VU32rUmr2ohmhsEU`, currently deactivated) need eventual cleanup — delete them once production cutover is confirmed stable.
+5. **Old Vercel deployments:** any deployment built before `N8N_SHARED_SECRET` existed will fail closed (senders return `temporary_error`/`misconfigured`, never send an unauthenticated request) rather than silently working unauthenticated — consistent with the rest of this project's fail-closed design. No deployment can "skip" the secret and still reach n8n.
+6. **Rollback, without reopening the webhooks:** if something breaks after step 3c, do **not** remove the Header Auth credential from the live webhook — that reopens exactly the hole Package B closes. Instead: (a) verify whether the current Production deployment actually has the correct `N8N_SHARED_SECRET` (don't assume) and redeploy with the correct value if not; (b) verify the n8n-side credential's value is correct and fix it in place if not. Removing the n8n-side auth requirement is a last resort requiring explicit, in-the-moment owner approval — not a routine rollback step.
+
+**Not done this iteration (explicit boundary, as instructed):** live n8n workflows unchanged; no Vercel env/Production changes; `main` untouched; branch not pushed; Packages C–G not started; no paid calls beyond what the copies' own cheap validation paths incurred (zero — rejected before any model/embedding node).
+
+## Open item for Package C (reported by the user, not independently investigated this session — record, don't act)
+
+The OpenAI usage dashboard reportedly shows embedding calls and generation **output** tokens, but generation **input** tokens, request counts, and overall spend do not reconcile against n8n's own execution records. **This is not evidence that generations are free or uncosted** — it may reflect a dashboard reporting gap, an attribution/grouping difference, or a real discrepancy worth investigating — but no conclusion should be drawn either way without a dedicated reconciliation pass. Flagged here specifically so Package C's cost/measurement work (correlation IDs, real token accounting per Package C's own design) treats this as an open question to resolve, not an assumption to build on.
 
 ## Forward plan item (pre-launch, not started) — unify site + miniapp under one domain
 
