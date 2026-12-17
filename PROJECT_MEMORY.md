@@ -1,6 +1,6 @@
 # Offgluten project memory
 
-Last updated: 2026-12-17 (Package A Preview redeploy + published-endpoint verification of the bypass-header code; pre-launch domain-unification plan item recorded)
+Last updated: 2026-12-17 (Package A real end-to-end Preview test verified and rolled back: /api/chat → internal endpoint → n8n → memory write)
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
@@ -150,6 +150,53 @@ This file is the persistent engineering memory for Offgluten. Read it before eve
 1. **Code + local tests** (41/41, prior iteration) confirm the bypass header is correctly *formed and attached* under the right conditions.
 2. **Safe HTTP checks on the published Preview endpoint** (this iteration) confirm the *target* endpoint's own authorization guard is live and correctly deployed (3 of 4 planned cases; the 4th skipped per the no-regeneration rule).
 3. **A successful real internal call and an actual memory-update write are still NOT verified** — neither this iteration nor any prior one has exercised that path end-to-end.
+
+## Package A — real end-to-end test on Preview: /api/chat → internal endpoint → n8n → memory write — 2026-12-17 (Preview only; Production/main/n8n code untouched; rolled back)
+
+**Status: full path exercised exactly once, verified success, safely rolled back.** This closes result item 3 from the previous section — the real internal call and an actual memory-update write are now verified, not just the code/tests and the published endpoint's own guard.
+
+**Pre-flight checks (before touching anything):** Read both live n8n workflows via a fresh API key (the previously-stored one had expired 2026-08-09; user provided a new non-expiring key). Main workflow (`h724YslVLnv7QFNfQtVCT`, 38 nodes) and the memory-update workflow (`GfCl6woJZWTwjFr8`, 9 nodes): **no `retryOnFail`/`maxTries` configured on any node in either workflow.** `AI Agent` has `maxIterations: 3` but **no tool is wired into it** (only the chat model + Simple Memory) — a LangChain agent with zero tools cannot loop, so this is not a hidden multi-call risk. `GPT-4o Medical Extraction` only fires on the attachment-extraction branch, not reached by a plain text message. Confirmed models: main answer = `gpt-4.1` (via `AI Agent`/`OpenAI Chat Model`), memory extraction = `gpt-4.1-mini` (hardcoded in `Prepare Memory Prompt`'s `openaiRequest.model`), embeddings = `text-embedding-3-small` (matches the already-documented Retrieval Supabase baseline). No additional calls or auto-retries found — proceeded per the task's own conditional instruction.
+
+**Test account:** created via Supabase Admin API (`POST /auth/v1/admin/users`, `email_confirm:true`) using a freshly-provided service-role key — the normal `signUp()` flow needs a real inbox click, which wasn't available; direct `auth.users` SQL insertion was explicitly avoided as non-standard. User `af59e63e-42f9-420d-9f5d-d2ffe24dbd0c`, synthetic `@example.com` email, `user_metadata.synthetic_test_account=true`. `profiles` row auto-created by trigger (`entitlement_status` defaulted to `trial`), promoted to `beta`. `user_memory` row inserted with `answered_since_last_memory_update=4` so one answered exchange would cross the update threshold. **Decision (user-confirmed): kept for reuse in Packages B–G** rather than deleted — `user_memory` reset to a clean baseline (`summary=null, facts=[], answered_since_last_memory_update=0, last_memory_update_at=null`) after the test so no trace of this specific exchange lingers on the account.
+
+**Preview preparation:** `INTERNAL_APP_ORIGIN` and the stable branch alias were already correct (verified in the prior section). To temporarily enable memory updates **only for Preview + this exact branch**, without regenerating `INTERNAL_MEMORY_UPDATE_SECRET` or the Vercel automation-bypass secret: removed and re-added `MEMORY_UPDATE_DISABLED` (Preview + `fix/package-a-memory-update-auth` scope only) from `true` to `false`, then ran `vercel deploy` to bake the new value into a fresh build (`dpl_8vfbo8u3LuxRWSnqsWoip6ys3oru`, SHA `f09663a` — same application code as the accepted `2b85324`, verified via `git diff 2b85324..f09663a --stat` touching only `PROJECT_MEMORY.md`). **The stable branch alias was deliberately left pointed at the already-reviewed, memory-disabled build throughout** — `INTERNAL_APP_ORIGIN` only matters for where the *outgoing* internal call lands, and that receiving endpoint's own logic doesn't consult `MEMORY_UPDATE_DISABLED` at all (sender-side only), so testing the sender via the new deployment's own ephemeral URL was sufficient; the known/public alias never served a memory-enabled build.
+
+**Browser access on Preview (new mechanism, worth recording):** Vercel SSO still gates this deployment type. Authenticated as myself via `VERCEL_OIDC_TOKEN` (obtained locally with `vercel env run`) sent as the `x-vercel-trusted-oidc-idp-token` header on every request from a real Playwright browser context — the officially-documented developer-access path, not the automation-bypass secret and not disabling protection. Logged in as the test account through the real `/login` form (real `signInWithPassword`, not a crafted cookie).
+
+**The single request:** one dry run first (same login flow against the still-safe build, nothing sent) to de-risk auth before touching the env var. Then, on the memory-enabled temporary deployment: logged in as the test account, typed one message — *"Я обычно каждый день ем гречневую кашу — это моя привычная еда без глютена. Какие ещё крупы точно не содержат глютена?"* (clear habitual dietary preference + a short on-topic question, no forbidden-category content) — and clicked send exactly once. No retries, no resend.
+
+**Verified outcomes:**
+- `POST /api/chat` → `200`, exactly one such request for the whole session (`browser_network_requests` confirms it).
+- Exactly one execution of each n8n workflow in the test window, both `success`: main workflow execution `684` (14:23:38.416Z–14:23:46.718Z), memory-update execution `685` (14:23:48.804Z–14:23:52.049Z).
+- Main execution: `domain_route=general_gluten`, `retrieval_quality=weak` (4 chunks, doesn't block this route), `model_tier=default`, `status=answered` — exactly what was needed to cross the update threshold.
+- Memory-update execution's webhook body `user_id` matched the test account exactly; parsed model output: `summary: "Пользователь обычно каждый день ест гречневую кашу, предпочитая безглютеновую пищу."`, `facts: [{key: "includes", value: "buckwheat", category: "dietary"}]` — allowed key/category per the memory contract, no medical/forbidden content.
+- `user_memory` row (before reset): `answered_since_last_memory_update` 4→0, `last_memory_update_at` set to `2026-12-17 14:23:52.791+00` (matches the execution's own stop time), `summary`/`facts` exactly as above — confirms the contract end-to-end, not just the n8n-side output.
+- No side effects on other users: the only other `user_memory` row (`befb882e-...`) last updated 2026-12-10 (untouched); `profiles` count/most-recent-update for all non-test rows unchanged (checked via aggregate `count`/`max(updated_at)`, not by reading other users' content).
+
+**Cost (actual rates fetched live from `developers.openai.com/api/docs/pricing`, since my training cutoff predates this date by ~11 months):**
+| Call | Model | Tokens | Source | Rate (in/out per 1M) | Cost |
+|---|---|---|---|---|---|
+| Main answer | gpt-4.1 | 1424 in / 229 out | **estimate** (n8n LangChain wrapper's own `tokenUsageEstimate`, not a real API usage object) | $2.00 / $8.00 | ≈$0.0047 |
+| Memory update | gpt-4.1-mini-2025-04-14 | 1436 in / 69 out | **measured** (real OpenAI API `usage` object, HTTP node) | $0.40 / $1.60 | ≈$0.0007 |
+| Embedding | text-embedding-3-small | ~60 (rough estimate; n8n's vector-store sub-node exposes no usage data at all) | **estimate** | $0.02 (in only) | ≈$0.000001 |
+
+**Total estimated ≈ $0.0054**, well under the $0.50 budget guideance. This is an estimate, not a verified charge — the user should confirm actual billing on the OpenAI usage dashboard.
+
+**Test window (UTC, for billing reconciliation):** request sent `2026-12-17T14:23:32Z`; chat response confirmed in-browser `2026-12-17T14:24:30Z`; `user_memory` write completed `2026-12-17T14:23:52.791Z` (n8n-side, before the browser-side confirmation above — expected, since the memory trigger fires after the chat response is already being returned).
+
+**Rollback (completed, confirmed):**
+- `MEMORY_UPDATE_DISABLED` removed and re-added as `true` for Preview + this branch; redeployed (`dpl_AMrcrp5Yo1AX6EgUNHM1QVFTXgCi`, SHA `f09663a`, same app code as `2b85324`).
+- Stable branch alias re-pointed to this new safe build and confirmed via the Vercel API (`deploymentId: dpl_AMrcrp5Yo1AX6EgUNHM1QVFTXgCi`) — the public/known alias now reflects the explicit, freshly-baked `MEMORY_UPDATE_DISABLED=true`, not just an older build that happened to predate this test.
+- The temporary memory-enabled deployment (`dpl_8vfbo8u3LuxRWSnqsWoip6ys3oru`) was deleted via `vercel rm` (confirmed) — a direct API query for it now returns `404 Deployment not found`. It was never aliased to anything reachable by its stable name.
+- Browser session/tab closed.
+- All intermediate scratch files (n8n execution dumps, deployment JSON, the OIDC-token-bearing Playwright script) deleted from local scratch directories after use.
+- Completed by `2026-12-17T14:32:45Z`.
+
+**Remaining unverified items:**
+- This was one scenario (`general_gluten`, `weak` retrieval, no attachment). `medical_sensitive` and attachment-triggered paths through the real memory pipeline remain untested end-to-end.
+- Embedding token usage is a rough estimate, not measured — n8n's vector-store sub-node doesn't surface it.
+- No load/concurrency testing of the memory-update trigger (e.g. two qualifying answers in quick succession) has been done.
+- Packages B–G remain untouched.
 
 ## Forward plan item (pre-launch, not started) — unify site + miniapp under one domain
 
