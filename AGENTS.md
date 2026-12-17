@@ -19,3 +19,4 @@ Rules:
 - Medical output must be retrieval-grounded, cautious, and explicit about uncertainty.
 - Never commit secrets, tokens, personal data, medical uploads, or production database rows.
 - Do not treat historical OpenClaw notes as proof of current live state.
+- Split large tasks into small, independently verifiable iterations when that reduces the risk of mistakes and token spend. Do not split small, cohesive changes without a reason. Record the outcome, the checks performed, and the next step after each stage.
