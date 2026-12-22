@@ -1,6 +1,6 @@
 # Offgluten project memory
 
-Last updated: 2026-12-22 (Package A+B release candidate assembled on top of this baseline; verified on Preview, not deployed to Production)
+Last updated: 2026-12-22 (Package A+B draft PR #2 opened against main; runbook corrected; Preview safety confirmed; Production not deployed)
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
@@ -140,6 +140,18 @@ Priority order:
 - The production domain itself is **not** gated by Vercel's own Deployment Protection — a plain unauthenticated request reached the app directly (redirected to `/login` by the app's own middleware, not a Vercel SSO page). This was verified empirically, not inferred from `ssoProtection.deploymentType: "all_except_custom_domains"` alone — the project's domains list shows only the one auto-assigned `*.vercel.app` domain, and Vercel's exemption evidently treats it as exempt in practice. This matters because Package A's code never sends the Vercel automation-bypass header outside `VERCEL_ENV==="preview"` — if Production *were* gated, the app's own internal call would be silently blocked at Vercel's edge regardless of `INTERNAL_MEMORY_UPDATE_SECRET` being correct, and nobody would notice until memory updates mysteriously stopped working.
 
 See `docs/ops/package-a-b-production-cutover.md` for the full inventory, settings matrix, and cutover/rollback runbook. **Production has not been changed.**
+
+### Draft PR opened — A+B verified on Preview; production release prepared, NOT deployed
+
+**Status: draft PR #2 (`release/package-a-b-production` → `main`) open, not merged. Production, `main`, and the live n8n workflows remain unchanged.** PR: https://github.com/gerhog/offgluten-ai-app/pull/2. Candidate SHA `134b3d1` (code `962b072` + runbook `0a2abbc`/`134b3d1`).
+
+**Runbook corrected per independent review before opening the PR** (see the runbook's own changelog note for detail): the two old production-target deployments were re-checked with full headers/body, not just HTTP status — they are **Vercel-SSO-gated**, not publicly reachable, correcting an earlier "live and reachable" claim that only looked at the `302` status code. The post-cutover memory end-state was corrected from "stays disabled" to "returns to normal enabled" (the kill switch is an emergency tool, not a default-off flag). The in-test "no other `user_memory` row changed" check was replaced with an attribution check, since real production traffic legitimately changes other rows once memory is re-enabled. Rollback language now distinguishes a pre-cutover "candidate" deployment from a post-cutover "confirmed protected release." Merge/deploy sequencing was added and confirmed via the Vercel project API: `productionBranch: main`, no deployment gate — merging this PR **will** auto-trigger a Production deploy, and n8n itself only changes via a separate manual step, never automatically. The owner confirmed Tilda/OpenClaw are decommissioned and don't block this release (no compatibility exception is made for them regardless, once Header Auth is live).
+
+**PR composition, verified immediately before opening:** diffed against freshly-fetched `origin/main` (still `036991f`, unchanged) — 16 files, +1646/−60 (15 runtime/test files + the runbook). Scanned the full diff for secret-like strings (token prefixes, PEM headers) — none found.
+
+**Preview safety for this exact branch, confirmed before push and re-confirmed after the env-var window closed:** pushing `release/package-a-b-production` necessarily auto-triggers one GitHub-webhook Preview deployment *before* branch-scoped env vars can be created (Vercel requires the branch to exist first — same structural limitation hit in Package A). That one deployment briefly ran with the project's shared (live-pointing) `N8N_WEBHOOK_URL`/`N8N_MEMORY_UPDATE_WEBHOOK_URL`, reachable only to this org's own Vercel-authenticated users (Preview is SSO-gated) during that window; no request was sent to it. Six Preview+branch-scoped vars were then added (`INTERNAL_MEMORY_UPDATE_SECRET`, `INTERNAL_APP_ORIGIN` = this branch's own confirmed alias, `MEMORY_UPDATE_DISABLED=true`, `N8N_SHARED_SECRET` = the existing Package B test secret reused, `N8N_WEBHOOK_URL`/`N8N_MEMORY_UPDATE_WEBHOOK_URL` overridden to the two deactivated protected test-copy paths), followed by one redeploy and a manual alias re-point (CLI deploys don't auto-receive the stable alias — confirmed again, same recurring gotcha). Final state, confirmed via `vercel env ls`: all six scoped to `Preview (release/package-a-b-production)` only — no Production secret was copied in, no test n8n workflow was activated.
+
+**Remaining before merge (unchanged from the runbook's own blocker list):** Production `N8N_SHARED_SECRET`/`INTERNAL_MEMORY_UPDATE_SECRET`/`INTERNAL_APP_ORIGIN` still don't exist; the n8n-side cutover window is still unscheduled; the two old deployments and the Package A Preview are still not decommissioned (lower urgency now that they're confirmed SSO-gated, but still recommended). The PR body states explicitly: do not merge until Production config is prepared and the n8n cutover window is agreed.
 
 ## Known bugs and risks
 
