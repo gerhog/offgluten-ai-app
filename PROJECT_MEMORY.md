@@ -1,6 +1,6 @@
 # Offgluten project memory
 
-Last updated: 2026-10-13
+Last updated: 2026-12-22 (Package A+B release candidate assembled on top of this baseline; verified on Preview, not deployed to Production)
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
@@ -122,6 +122,24 @@ Priority order:
 9. Add conversation history.
 10. Build product scanning as a separate flow.
 11. Design and implement the public Offgluten website in the existing Next.js codebase, replacing the former Tilda plan.
+
+## Package A+B — security remediation release candidate (verified on Preview, NOT deployed to Production) — 2026-12-22
+
+**Status: this branch (`release/package-a-b-production`, built from `main`) carries exactly the Package A+B security fix — nothing else.** It was assembled by checking out only six core files plus test infrastructure from the already-independently-reviewed `feat/package-b-n8n-webhook-auth` branch onto a fresh branch off `main`, specifically to avoid shipping ~8700 lines of unrelated public-site work (`feat/site-hero-preview` and everything built on top of it) in the same release as a security fix. Confirmed via `git diff origin/main..feat/package-b-n8n-webhook-auth --name-status`: of 69 changed files, only 6 touch application behavior (`src/app/api/chat/route.ts`, `src/app/api/internal/memory-update/route.ts`, and four new `src/lib/chat/*.ts` files); the other 63 are new, additive `/preview/*` site routes/components/assets that don't modify `middleware.ts`, `src/lib/chat/access.ts`, `src/lib/chat/attachments.ts`, or any pricing/auth code.
+
+**What this closes:** `/api/internal/memory-update` currently in Production (verified live, see below) has **no authentication at all** — any caller can write arbitrary facts into any user's durable memory and trigger a billed n8n/OpenAI call, by `user_id` alone. This is the original, still-live vulnerability the whole Package A–G effort exists to fix.
+
+**Verified independently before this release candidate existed:**
+- Package A: implemented, 41 automated tests, verified on Vercel Preview including one real end-to-end exchange (`/api/chat` → internal endpoint → n8n → memory write) via a dedicated synthetic test account, safely rolled back.
+- Package B: implemented, 17 automated tests, verified via a throwaway diagnostic workflow (proved n8n's built-in Header Auth rejects before any node runs) and real end-to-end exchanges through two protected *copies* of the live n8n workflows (never the live ones) — twice, in two separate sessions, both rolled back.
+- Neither package has ever touched Production, `main`, or the live n8n workflows before now — this release candidate is the first time their combined code has been assembled for that purpose, and it has not been deployed.
+
+**Live Production state, verified 2026-12-22 (not assumed):**
+- Serving deployment `dpl_C77otnM2JdcjvoBEpTqsQL6Cdwch`, SHA `036991f` (the tip of `main` before any A/B work started), domain `offgluten-ai-app.vercel.app`.
+- A plain unauthenticated `curl` to `offgluten-ai-app.vercel.app/api/internal/memory-update` with an empty body returned `{"ok":false,"error":"missing_required_fields"}` (HTTP 400) — **not** the `401 unauthorized` Package A's guard would return. This confirms the live endpoint has no secret check at all; it is the original code, not a Package A build silently missing its secret.
+- The production domain itself is **not** gated by Vercel's own Deployment Protection — a plain unauthenticated request reached the app directly (redirected to `/login` by the app's own middleware, not a Vercel SSO page). This was verified empirically, not inferred from `ssoProtection.deploymentType: "all_except_custom_domains"` alone — the project's domains list shows only the one auto-assigned `*.vercel.app` domain, and Vercel's exemption evidently treats it as exempt in practice. This matters because Package A's code never sends the Vercel automation-bypass header outside `VERCEL_ENV==="preview"` — if Production *were* gated, the app's own internal call would be silently blocked at Vercel's edge regardless of `INTERNAL_MEMORY_UPDATE_SECRET` being correct, and nobody would notice until memory updates mysteriously stopped working.
+
+See `docs/ops/package-a-b-production-cutover.md` for the full inventory, settings matrix, and cutover/rollback runbook. **Production has not been changed.**
 
 ## Known bugs and risks
 
