@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkChatAccess, incrementTrialUsage } from "@/lib/chat/access";
 import { loadUserMemoryForChat, incrementAnsweredCounter } from "@/lib/chat/memory";
+import { triggerMemoryUpdate } from "@/lib/chat/memoryUpdateTrigger";
+import { callN8nChatWebhook } from "@/lib/chat/n8nChatCaller";
 import {
   validatePendingAttachment,
   confirmAttachment,
@@ -161,11 +163,6 @@ export async function POST(req: NextRequest) {
     : { memory: null, updateDue: false };
 
   // 7. Call n8n webhook
-  const webhookUrl = process.env.N8N_WEBHOOK_URL;
-  if (!webhookUrl) {
-    return deny("temporary_error", 500, { error: "service_misconfigured" });
-  }
-
   const n8nPayload: Record<string, unknown> = {
     user_id: access.profile.id,
     message,
@@ -186,30 +183,16 @@ export async function POST(req: NextRequest) {
     n8nPayload.recent_turns = recentTurns;
   }
 
-  let n8nResponse: Response;
-  try {
-    n8nResponse = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(n8nPayload),
-      signal: AbortSignal.timeout(35000),
-    });
-  } catch (e) {
-    const isTimeout = e instanceof Error && e.name === "AbortError";
-    console.error("[chat] n8n fetch failed:", isTimeout ? "timeout (35s)" : e);
-    return deny("temporary_error", 503, { error: "service_unavailable" });
+  // Header/secret/redirect behavior lives in callN8nChatWebhook (Package B) —
+  // never the app's own internal secret or the Vercel bypass secret, only
+  // N8N_SHARED_SECRET, and only to the explicitly configured N8N_WEBHOOK_URL.
+  const n8nResult = await callN8nChatWebhook(n8nPayload);
+  if (!n8nResult.ok) {
+    const status = n8nResult.reason === "misconfigured" ? 500 : 503;
+    const error = n8nResult.reason === "misconfigured" ? "service_misconfigured" : "service_unavailable";
+    return deny("temporary_error", status, { error });
   }
-
-  if (!n8nResponse.ok) {
-    return deny("temporary_error", 503, { error: "service_unavailable" });
-  }
-
-  let n8nData: unknown;
-  try {
-    n8nData = await n8nResponse.json();
-  } catch {
-    return deny("temporary_error", 503, { error: "service_unavailable" });
-  }
+  const n8nData = n8nResult.data;
 
   // 8. Post-response side effects (paid/beta, answered only — fire-and-forget, do not block).
   const n8n = n8nData as Record<string, unknown>;
@@ -224,30 +207,17 @@ export async function POST(req: NextRequest) {
         (typeof n8n.message === "string" ? n8n.message : "");
 
       if (lastAnswer.trim()) {
-        const internalUrl = new URL("/api/internal/memory-update", req.url).href;
-        // Awaited so Vercel doesn't kill the request before it reaches /api/internal/memory-update.
-        // Adds latency only on trigger messages (every ~5 answered turns).
-        try {
-          const triggerRes = await fetch(internalUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              user_id: access.profile.id,
-              last_user_message: message,
-              last_assistant_answer: lastAnswer.trim(),
-              recent_turns: recentTurns,
-            }),
-            // Cap wait time so a slow memory-update pipeline doesn't block the chat response.
-            // Memory counter is not reset on timeout — the trigger will retry on the next turn.
-            signal: AbortSignal.timeout(20000),
-          });
-          if (!triggerRes.ok) {
-            console.error("[chat] memory-update trigger HTTP error:", triggerRes.status);
-          }
-        } catch (e) {
-          const isTimeout = e instanceof Error && e.name === "AbortError";
-          console.error("[chat] memory-update trigger failed:", isTimeout ? "timeout (20s)" : e);
-        }
+        // Never throws — a failed/skipped/disabled trigger must never affect
+        // the chat response below. The internal call's destination is never
+        // derived from this request (see resolveInternalOrigin) — only an
+        // explicit server-side setting, so a spoofed Host header on this
+        // very request can't redirect the internal secret anywhere.
+        await triggerMemoryUpdate({
+          user_id: access.profile.id,
+          last_user_message: message,
+          last_assistant_answer: lastAnswer.trim(),
+          recent_turns: recentTurns,
+        });
       }
     }
   }

@@ -1,6 +1,6 @@
 # Offgluten project memory
 
-Last updated: 2026-10-13
+Last updated: 2026-12-22 (Package A+B draft PR #2 opened against main; runbook corrected; Preview safety confirmed; Production not deployed)
 Status: canonical current-state index
 
 This file is the persistent engineering memory for Offgluten. Read it before every project task and update it whenever verified implementation status, priorities, risks, or accepted architectural decisions change.
@@ -122,6 +122,36 @@ Priority order:
 9. Add conversation history.
 10. Build product scanning as a separate flow.
 11. Design and implement the public Offgluten website in the existing Next.js codebase, replacing the former Tilda plan.
+
+## Package A+B — security remediation release candidate (verified on Preview, NOT deployed to Production) — 2026-12-22
+
+**Status: this branch (`release/package-a-b-production`, built from `main`) carries exactly the Package A+B security fix — nothing else.** It was assembled by checking out only six core files plus test infrastructure from the already-independently-reviewed `feat/package-b-n8n-webhook-auth` branch onto a fresh branch off `main`, specifically to avoid shipping ~8700 lines of unrelated public-site work (`feat/site-hero-preview` and everything built on top of it) in the same release as a security fix. Confirmed via `git diff origin/main..feat/package-b-n8n-webhook-auth --name-status`: of 69 changed files, only 6 touch application behavior (`src/app/api/chat/route.ts`, `src/app/api/internal/memory-update/route.ts`, and four new `src/lib/chat/*.ts` files); the other 63 are new, additive `/preview/*` site routes/components/assets that don't modify `middleware.ts`, `src/lib/chat/access.ts`, `src/lib/chat/attachments.ts`, or any pricing/auth code.
+
+**What this closes:** `/api/internal/memory-update` currently in Production (verified live, see below) has **no authentication at all** — any caller can write arbitrary facts into any user's durable memory and trigger a billed n8n/OpenAI call, by `user_id` alone. This is the original, still-live vulnerability the whole Package A–G effort exists to fix.
+
+**Verified independently before this release candidate existed:**
+- Package A: implemented, 41 automated tests, verified on Vercel Preview including one real end-to-end exchange (`/api/chat` → internal endpoint → n8n → memory write) via a dedicated synthetic test account, safely rolled back.
+- Package B: implemented, 17 automated tests, verified via a throwaway diagnostic workflow (proved n8n's built-in Header Auth rejects before any node runs) and real end-to-end exchanges through two protected *copies* of the live n8n workflows (never the live ones) — twice, in two separate sessions, both rolled back.
+- Neither package has ever touched Production, `main`, or the live n8n workflows before now — this release candidate is the first time their combined code has been assembled for that purpose, and it has not been deployed.
+
+**Live Production state, verified 2026-12-22 (not assumed):**
+- Serving deployment `dpl_C77otnM2JdcjvoBEpTqsQL6Cdwch`, SHA `036991f` (the tip of `main` before any A/B work started), domain `offgluten-ai-app.vercel.app`.
+- A plain unauthenticated `curl` to `offgluten-ai-app.vercel.app/api/internal/memory-update` with an empty body returned `{"ok":false,"error":"missing_required_fields"}` (HTTP 400) — **not** the `401 unauthorized` Package A's guard would return. This confirms the live endpoint has no secret check at all; it is the original code, not a Package A build silently missing its secret.
+- The production domain itself is **not** gated by Vercel's own Deployment Protection — a plain unauthenticated request reached the app directly (redirected to `/login` by the app's own middleware, not a Vercel SSO page). This was verified empirically, not inferred from `ssoProtection.deploymentType: "all_except_custom_domains"` alone — the project's domains list shows only the one auto-assigned `*.vercel.app` domain, and Vercel's exemption evidently treats it as exempt in practice. This matters because Package A's code never sends the Vercel automation-bypass header outside `VERCEL_ENV==="preview"` — if Production *were* gated, the app's own internal call would be silently blocked at Vercel's edge regardless of `INTERNAL_MEMORY_UPDATE_SECRET` being correct, and nobody would notice until memory updates mysteriously stopped working.
+
+See `docs/ops/package-a-b-production-cutover.md` for the full inventory, settings matrix, and cutover/rollback runbook. **Production has not been changed.**
+
+### Draft PR opened — A+B verified on Preview; production release prepared, NOT deployed
+
+**Status: draft PR #2 (`release/package-a-b-production` → `main`) open, not merged. Production, `main`, and the live n8n workflows remain unchanged.** PR: https://github.com/gerhog/offgluten-ai-app/pull/2. Candidate SHA `134b3d1` (code `962b072` + runbook `0a2abbc`/`134b3d1`).
+
+**Runbook corrected per independent review before opening the PR** (see the runbook's own changelog note for detail): the two old production-target deployments were re-checked with full headers/body, not just HTTP status — they are **Vercel-SSO-gated**, not publicly reachable, correcting an earlier "live and reachable" claim that only looked at the `302` status code. The post-cutover memory end-state was corrected from "stays disabled" to "returns to normal enabled" (the kill switch is an emergency tool, not a default-off flag). The in-test "no other `user_memory` row changed" check was replaced with an attribution check, since real production traffic legitimately changes other rows once memory is re-enabled. Rollback language now distinguishes a pre-cutover "candidate" deployment from a post-cutover "confirmed protected release." Merge/deploy sequencing was added and confirmed via the Vercel project API: `productionBranch: main`, no deployment gate — merging this PR **will** auto-trigger a Production deploy, and n8n itself only changes via a separate manual step, never automatically. The owner confirmed Tilda/OpenClaw are decommissioned and don't block this release (no compatibility exception is made for them regardless, once Header Auth is live).
+
+**PR composition, verified immediately before opening:** diffed against freshly-fetched `origin/main` (still `036991f`, unchanged) — 16 files, +1646/−60 (15 runtime/test files + the runbook). Scanned the full diff for secret-like strings (token prefixes, PEM headers) — none found.
+
+**Preview safety for this exact branch, confirmed before push and re-confirmed after the env-var window closed:** pushing `release/package-a-b-production` necessarily auto-triggers one GitHub-webhook Preview deployment *before* branch-scoped env vars can be created (Vercel requires the branch to exist first — same structural limitation hit in Package A). That one deployment briefly ran with the project's shared (live-pointing) `N8N_WEBHOOK_URL`/`N8N_MEMORY_UPDATE_WEBHOOK_URL`, reachable only to this org's own Vercel-authenticated users (Preview is SSO-gated) during that window; no request was sent to it. Six Preview+branch-scoped vars were then added (`INTERNAL_MEMORY_UPDATE_SECRET`, `INTERNAL_APP_ORIGIN` = this branch's own confirmed alias, `MEMORY_UPDATE_DISABLED=true`, `N8N_SHARED_SECRET` = the existing Package B test secret reused, `N8N_WEBHOOK_URL`/`N8N_MEMORY_UPDATE_WEBHOOK_URL` overridden to the two deactivated protected test-copy paths), followed by one redeploy and a manual alias re-point (CLI deploys don't auto-receive the stable alias — confirmed again, same recurring gotcha). Final state, confirmed via `vercel env ls`: all six scoped to `Preview (release/package-a-b-production)` only — no Production secret was copied in, no test n8n workflow was activated.
+
+**Remaining before merge (unchanged from the runbook's own blocker list):** Production `N8N_SHARED_SECRET`/`INTERNAL_MEMORY_UPDATE_SECRET`/`INTERNAL_APP_ORIGIN` still don't exist; the n8n-side cutover window is still unscheduled; the two old deployments and the Package A Preview are still not decommissioned (lower urgency now that they're confirmed SSO-gated, but still recommended). The PR body states explicitly: do not merge until Production config is prepared and the n8n cutover window is agreed.
 
 ## Known bugs and risks
 
